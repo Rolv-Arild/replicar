@@ -21,7 +21,7 @@ fn arena_from(state: &ArenaState) -> Arena {
         let index = arena.add_car(info.team, info.config);
         let mut car = *car;
         car.last_extra_hit_tick = None;
-        arena.set_car_state_full(index, car);
+        arena.seed_car_state(index, car);
         arena.refresh_car_sticky_gate(index);
     }
     arena.set_ball_state(state.ball);

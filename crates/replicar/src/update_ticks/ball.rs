@@ -253,8 +253,8 @@ fn median_hit_gap(
             let rot = Mat3A::from_quat(
                 Quat::from_scaled_axis((sample.ang * seconds).into()) * sample.rot,
             );
-            let local = rot.transpose() * (ball - pos) - config.hitbox_pos_offset;
-            let q = local.abs() - config.hitbox_size * 0.5;
+            let local = rot.transpose() * (ball - pos) - config.hitbox_pos_offset();
+            let q = local.abs() - config.hitbox_size() * 0.5;
             let gap = q.max(Vec3A::ZERO).length() + q.max_element().min(0.0) - 91.25;
             best = Some(best.map_or(gap, |b: f32| b.min(gap)));
         }

@@ -735,7 +735,7 @@ impl<'a> Simulator<'a, '_> {
             }
             state.controls = updates::network_controls(car);
             state.controls.jump = false;
-            self.arena.set_car_state_full(slot, state);
+            self.arena.seed_car_state(slot, state);
             self.arena.refresh_car_contacts(slot);
             released.push((slot, car));
         }
@@ -1098,7 +1098,7 @@ impl<'a> Simulator<'a, '_> {
             }
             let mut state = *state;
             reports::reset_flip(&mut state);
-            self.arena.set_car_state_full(slot, state);
+            self.arena.seed_car_state(slot, state);
             self.diagnostics.flip_resets_inferred += 1;
             self.inferred_resets.insert(slot);
         }
@@ -1521,7 +1521,7 @@ impl<'a> Simulator<'a, '_> {
         let seconds = ticks as f32 / 120.0;
         let radius = |slot: usize| {
             let config = &self.arena.get_car_info(slot).config;
-            config.hitbox_size.length() * 0.5 + config.hitbox_pos_offset.length()
+            config.hitbox_size().length() * 0.5 + config.hitbox_pos_offset().length()
         };
         let state = self.arena.get_car_state(slot);
         let reach = radius(slot) + state.phys.vel.length().max(v1.length()) * seconds + MARGIN;
@@ -1544,8 +1544,8 @@ impl<'a> Simulator<'a, '_> {
         let touches = |arena: &Arena| {
             let car = arena.get_car_state(slot).phys;
             let local = car.rot_mat.transpose() * (arena.get_ball_state().phys.pos - car.pos)
-                - config.hitbox_pos_offset;
-            let q = local.abs() - config.hitbox_size * 0.5;
+                - config.hitbox_pos_offset();
+            let q = local.abs() - config.hitbox_size() * 0.5;
             let ball_gap =
                 q.max(glam::Vec3A::ZERO).length() + q.max_element().min(0.0) - BALL_RADIUS;
             (near_ball && ball_gap < 15.0)
@@ -2143,7 +2143,7 @@ impl<'a> Simulator<'a, '_> {
             if !state.has_jumped {
                 // Airborne without a jump the simulation saw (its update came after the counter): the jump happened.
                 state.has_jumped = true;
-                self.arena.set_car_state_full(slot, state);
+                self.arena.seed_car_state(slot, state);
             }
             controls.jump = true;
             controls.pitch = dodge.pitch;

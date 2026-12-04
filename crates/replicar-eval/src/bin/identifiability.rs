@@ -87,7 +87,7 @@ fn arena_from(state: &ArenaState) -> Arena {
         car.last_extra_hit_tick = car
             .last_extra_hit_tick
             .and_then(|t| 0u64.checked_sub(state.tick_count.checked_sub(t)?));
-        arena.set_car_state_full(index, car);
+        arena.seed_car_state(index, car);
         arena.refresh_car_sticky_gate(index);
     }
     arena.set_ball_state(state.ball);

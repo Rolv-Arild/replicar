@@ -233,7 +233,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             let mut parked = BallState::default();
             parked.phys.pos = Vec3A::new(0.0, 0.0, 1500.0);
             arena.set_ball_state(parked);
-            arena.set_car_state_full(0, car_state);
+            arena.seed_car_state(0, car_state);
             arena.set_car_controls(
                 0,
                 CarControls {

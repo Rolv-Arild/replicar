@@ -233,8 +233,8 @@ impl Annotator {
                     continue;
                 }
                 let config = &info.config;
-                let local = rot.transpose() * (ball - pos) - config.hitbox_pos_offset;
-                let q = local.abs() - config.hitbox_size * 0.5;
+                let local = rot.transpose() * (ball - pos) - config.hitbox_pos_offset();
+                let q = local.abs() - config.hitbox_size() * 0.5;
                 let gap = q.max(Vec3A::ZERO).length() + q.max_element().min(0.0) - 91.25;
                 if here.is_none_or(|(_, g)| gap < g) {
                     here = Some((player, gap));

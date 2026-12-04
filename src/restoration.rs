@@ -300,7 +300,7 @@ pub fn apply_soccar_state_to_arena(
         crate::conversion::rebase_tick(ball.ds_info.last_damage_tick, source_tick, arena_tick);
     arena.set_ball_state(ball);
     for (index, (_, car)) in snapshot.cars.iter().enumerate() {
-        arena.set_car_state_full(
+        arena.seed_car_state(
             index,
             crate::conversion::rebase_car_ticks(*car, source_tick, arena_tick),
         );
@@ -432,7 +432,7 @@ mod tests {
             car.phys.rot_mat = Mat3A::from_cols(Vec3A::Y, -Vec3A::X, Vec3A::Z);
             car.set_contact_flags(true, [true; 4]);
             car.controls.throttle = 1.0;
-            source.set_car_state_full(0, car);
+            source.seed_car_state(0, car);
             let mut ball = BallState::default();
             ball.phys.pos = Vec3A::new(0.0, 0.0, 93.15);
             source.set_ball_state(ball);

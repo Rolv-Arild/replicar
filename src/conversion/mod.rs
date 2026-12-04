@@ -770,7 +770,7 @@ pub fn rebase_tick(tick: Option<u64>, source_tick: u64, target_tick: u64) -> Opt
 /// rebasing `last_extra_hit_tick` into the scratch arena's own tick counter (`rebase_car_ticks`).
 pub(crate) fn seed_scratch_car(scratch: &mut Arena, state: CarState, source_tick: u64) {
     let target_tick = scratch.tick_count();
-    scratch.set_car_state_full(0, rebase_car_ticks(state, source_tick, target_tick));
+    scratch.seed_car_state(0, rebase_car_ticks(state, source_tick, target_tick));
     scratch.refresh_car_sticky_gate(0);
 }
 
@@ -836,7 +836,7 @@ fn limit_reported_velocities(arena: &mut Arena, car_count: usize) {
         if linear.is_some() || angular.is_some() {
             state.phys.vel = linear.unwrap_or(state.phys.vel);
             state.phys.ang_vel = angular.unwrap_or(state.phys.ang_vel);
-            arena.set_car_state_full(index, state);
+            arena.seed_car_state(index, state);
         }
     }
     let mut ball = *arena.get_ball_state();
@@ -1941,7 +1941,7 @@ pub fn convert_observations_with(
                 }
 
                 if dirty {
-                    arena.set_car_state_full(slot, state);
+                    arena.seed_car_state(slot, state);
                     // RocketSim asks for this after teleporting a car mid-drive (`arena/base.rs`).
                     arena.refresh_car_sticky_gate(slot);
                 }
@@ -2214,7 +2214,7 @@ pub fn convert_observations_with(
                                 let mut adjusted = current;
                                 adjusted.flip_time =
                                     (adjusted.flip_time + shift as f32 / 120.0).max(0.0);
-                                arena.set_car_state_full(slot, adjusted);
+                                arena.seed_car_state(slot, adjusted);
                             }
                         }
                         // Provenance: the interval this car's air controls were solved for (the span in
@@ -2412,7 +2412,7 @@ pub fn convert_observations_with(
                 if !state.is_demoed || goal_explosion {
                     state.is_demoed = true;
                     state.demo_respawn_timer = 3.0;
-                    arena.set_car_state_full(slot, state);
+                    arena.seed_car_state(slot, state);
                     arena.refresh_car_sticky_gate(slot);
                 }
                 if goal_explosion {
@@ -2475,7 +2475,7 @@ pub fn convert_observations_with(
                 state.air_time_since_jump = 0.0;
                 // `set_car_state` overwrites the controls: keep them.
                 let controls = *arena.get_car_controls(slot);
-                arena.set_car_state_full(slot, state);
+                arena.seed_car_state(slot, state);
                 arena.set_car_controls(slot, controls);
                 diagnostics.dodge_refreshes_applied += 1;
             }
@@ -2661,8 +2661,8 @@ pub fn convert_observations_with(
                         if demoed {
                             continue;
                         }
-                        let local = rot.transpose() * (ball - pos) - config.hitbox_pos_offset;
-                        let q = local.abs() - config.hitbox_size * 0.5;
+                        let local = rot.transpose() * (ball - pos) - config.hitbox_pos_offset();
+                        let q = local.abs() - config.hitbox_size() * 0.5;
                         let gap = q.max(Vec3A::ZERO).length() + q.max_element().min(0.0) - 91.25;
                         if here.is_none_or(|(_, g)| gap < g) {
                             here = Some((slot, gap));
@@ -3980,7 +3980,7 @@ mod tests {
         ] {
             let (actual_name, actual) = hitbox_for_body_product(product).unwrap();
             assert_eq!(actual_name, name);
-            assert_eq!(actual.hitbox_size, expected.hitbox_size);
+            assert_eq!(actual.hitbox_size(), expected.hitbox_size());
         }
         assert!(hitbox_for_body_product(13008).is_none());
     }
@@ -4259,7 +4259,7 @@ mod tests {
         let mut parked = BallState::default();
         parked.phys.pos = Vec3A::new(0.0, 0.0, 1800.0);
         truth.set_ball_state(parked);
-        truth.set_car_state_full(0, start);
+        truth.seed_car_state(0, start);
         let mut packets: Vec<CarState> = vec![*truth.get_car_state(0)];
         for tick in 1..=16u64 {
             truth.set_car_controls(
@@ -4390,7 +4390,7 @@ mod tests {
         let mut arena = Arena::new_with_config(config);
         arena.add_car(Team::Blue, CarBodyConfig::OCTANE);
         arena.set_ball_state(parked);
-        arena.set_car_state_full(0, start);
+        arena.seed_car_state(0, start);
         let (mut pending, mut ground, mut events) = (Vec::new(), vec![schedule], Vec::new());
         let mut air: Vec<AirSchedule> = Vec::new();
         step_ticks(
@@ -4413,7 +4413,7 @@ mod tests {
         let mut coasting = Arena::new_with_config(ArenaConfig::new(GameMode::Soccar));
         coasting.add_car(Team::Blue, CarBodyConfig::OCTANE);
         coasting.set_ball_state(parked);
-        coasting.set_car_state_full(0, start);
+        coasting.seed_car_state(0, start);
         for _ in 0..8 {
             coasting.step_tick();
         }
@@ -4436,7 +4436,7 @@ mod tests {
         start.phys.pos = Vec3A::new(0.0, 0.0, 17.0);
         start.phys.vel = Vec3A::new(500.0, 0.0, 0.0);
         start.set_contact_flags(true, [true; 4]);
-        truth.set_car_state_full(0, start);
+        truth.seed_car_state(0, start);
         let mut packets: Vec<CarState> = vec![*truth.get_car_state(0)];
         for tick in 1..=16u64 {
             truth.set_car_controls(
@@ -4571,7 +4571,7 @@ mod tests {
             let mut arena = Arena::new_with_config(config.clone());
             arena.add_car(Team::Blue, CarBodyConfig::OCTANE);
             arena.set_ball_state(parked);
-            arena.set_car_state_full(0, start);
+            arena.seed_car_state(0, start);
             let mut pending: Vec<PendingDodge> = Vec::new();
             let mut ground: Vec<GroundSchedule> = schedule.into_iter().collect();
             let mut events: Vec<SimEvent> = Vec::new();
@@ -4628,7 +4628,7 @@ mod tests {
         start.set_contact_flags(false, start.wheels_with_contact().map(|w| w.is_some()));
         start.has_jumped = true;
         start.air_time_since_jump = 0.05;
-        truth.set_car_state_full(0, start);
+        truth.seed_car_state(0, start);
         let mut packets: Vec<CarState> = vec![*truth.get_car_state(0)];
         for tick in 1..=16u64 {
             let mut controls = CarControls::default();
@@ -4768,7 +4768,7 @@ mod tests {
         let mut car = CarState::default();
         car.phys.pos = Vec3A::new(pad.x, pad.y, 17.0);
         car.boost = 0.0;
-        scratch.set_car_state_full(0, car);
+        scratch.seed_car_state(0, car);
         for _ in 0..10 {
             scratch.step_tick();
         }
@@ -4793,7 +4793,7 @@ mod tests {
         start.set_contact_flags(false, start.wheels_with_contact().map(|w| w.is_some()));
         start.has_jumped = true;
         start.air_time_since_jump = 0.05;
-        truth.set_car_state_full(0, start);
+        truth.seed_car_state(0, start);
         let mut states = vec![*truth.get_car_state(0)];
         for tick in 1..=11u64 {
             let mut controls = CarControls::default();
@@ -5004,7 +5004,7 @@ mod tests {
         start.set_contact_flags(false, start.wheels_with_contact().map(|w| w.is_some()));
         start.has_jumped = true;
         start.air_time_since_jump = 0.05;
-        truth.set_car_state_full(0, start);
+        truth.seed_car_state(0, start);
         let mut packets: Vec<CarState> = vec![*truth.get_car_state(0)];
         for tick in 1..=16u64 {
             let mut controls = CarControls::default();
@@ -5147,7 +5147,7 @@ mod tests {
         start.phys.pos = Vec3A::new(0.0, 0.0, 17.0);
         start.phys.vel = Vec3A::new(500.0, 0.0, 0.0);
         start.set_contact_flags(true, [true; 4]);
-        truth.set_car_state_full(0, start);
+        truth.seed_car_state(0, start);
         let mut packets: Vec<CarState> = vec![*truth.get_car_state(0)];
         for tick in 1..=24u64 {
             let mut controls = CarControls::default();
@@ -5318,7 +5318,7 @@ mod tests {
         state.has_double_jumped = true;
         // Long after any flip: RocketSim (from 0.2.12) locks the pitch while `flip_time` is below 0.3 s.
         state.flip_time = 1.0;
-        arena.set_car_state_full(0, state);
+        arena.seed_car_state(0, state);
         for &(controls, ticks) in segments {
             arena.set_car_controls(
                 0,
@@ -5861,7 +5861,7 @@ mod tests {
         car.phys.vel = Vec3A::new(0.0, 1400.0, 0.0);
         car.phys.rot_mat = Mat3A::from_cols(Vec3A::Y, -Vec3A::X, Vec3A::Z);
         car.set_contact_flags(true, [true; 4]);
-        arena.set_car_state_full(0, car);
+        arena.seed_car_state(0, car);
         let mut ball = BallState::default();
         ball.phys.pos = Vec3A::new(0.0, 0.0, 93.15);
         arena.set_ball_state(ball);

@@ -290,7 +290,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                         },
                     );
                     state.is_demoed = pl.demolished;
-                    arena.set_car_state_full(k, state);
+                    arena.seed_car_state(k, state);
                 }
                 let mut ball = BallState::default();
                 ball.phys.pos = start.ball_pos;
@@ -312,7 +312,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                             car.phys.pos = q(car.phys.pos, 0.01);
                             car.phys.vel = q(car.phys.vel, 0.001);
                             car.phys.ang_vel = q(car.phys.ang_vel, 0.00001);
-                            arena.set_car_state_full(k, car);
+                            arena.seed_car_state(k, car);
                         }
                     }
                 }

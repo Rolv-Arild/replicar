@@ -30,7 +30,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // facing +y: forward axis (x_axis) = +y, right (y_axis) = +x... (RocketSim rot_mat columns: forward, right, up)
         car.phys.rot_mat = Mat3A::from_cols(Vec3A::Y, -Vec3A::X, Vec3A::Z);
         car.set_contact_flags(true, [true; 4]);
-        arena.set_car_state_full(0, car);
+        arena.seed_car_state(0, car);
         let mut ball = BallState::default();
         ball.phys.pos = Vec3A::new(0.0, 0.0, 93.15);
         arena.set_ball_state(ball);

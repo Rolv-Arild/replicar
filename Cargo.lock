@@ -938,9 +938,9 @@ dependencies = [
 
 [[package]]
 name = "rocketsim"
-version = "0.3.7"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "258924c0ff6e4a5a242f683b4a7098aed9a116f99f99ad6413c6f0c2b7631caf"
+checksum = "3172548f308cdfd2ec26f22725aec5657254ce8d519250ff4082e981d6e7b0e3"
 dependencies = [
  "arrayvec",
  "byteorder",

@@ -177,7 +177,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 {
                     continue;
                 }
-                arena.set_car_state_full(slot, a.state);
+                arena.seed_car_state(slot, a.state);
                 let mut best: Option<(usize, f32)> = None;
                 let mut trace = Vec::new();
                 for k in 0..=24usize {

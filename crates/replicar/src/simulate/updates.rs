@@ -171,7 +171,7 @@ pub(super) fn limit_velocities(arena: &mut Arena, car_count: usize) {
         if linear.is_some() || angular.is_some() {
             state.phys.vel = linear.unwrap_or(state.phys.vel);
             state.phys.ang_vel = angular.unwrap_or(state.phys.ang_vel);
-            arena.set_car_state_full(index, state);
+            arena.seed_car_state(index, state);
         }
     }
     let mut ball = *arena.get_ball_state();

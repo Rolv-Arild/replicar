@@ -94,7 +94,7 @@ impl Simulator<'_, '_> {
         let (press, changed) = self.actions(ctx, car, &mut state, new_life, player);
         dirty |= changed;
         if dirty {
-            self.arena.set_car_state_full(slot, state);
+            self.arena.seed_car_state(slot, state);
             // RocketSim asks for this after teleporting a car mid-drive.
             self.arena.refresh_car_sticky_gate(slot);
         }
@@ -268,7 +268,7 @@ impl Simulator<'_, '_> {
                 } else if state.is_flipping {
                     let mut adjusted = state;
                     adjusted.flip_time = (adjusted.flip_time + shift as f32 / 120.0).max(0.0);
-                    self.arena.set_car_state_full(player.get(), adjusted);
+                    self.arena.seed_car_state(player.get(), adjusted);
                 }
             }
             ctx.fitted.push((

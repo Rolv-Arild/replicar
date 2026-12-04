@@ -247,12 +247,12 @@ pub fn aligned_lags(
                         ball_arena.step_tick();
                     }
                     arena.set_ball_state(*ball_arena.get_ball_state());
-                    arena.set_car_state_full(0, car_state);
+                    arena.seed_car_state(0, car_state);
                     arena.refresh_car_sticky_gate(0);
                     arena.set_car_controls(0, controls);
                 } else {
                     arena.set_ball_state(parked);
-                    arena.set_car_state_full(0, car_state);
+                    arena.seed_car_state(0, car_state);
                     arena.refresh_car_sticky_gate(0);
                     arena.set_car_controls(0, controls);
                     for _ in tick_c..tick_a {
@@ -263,8 +263,8 @@ pub fn aligned_lags(
                 if shift == 0 && std::env::var_os("ALIGN_DEBUG").is_some() {
                     let local = arena.get_car_state(0).phys.rot_mat.transpose()
                         * (arena.get_ball_state().phys.pos - arena.get_car_state(0).phys.pos)
-                        - hitbox_config(&slot_info.hitbox).hitbox_pos_offset;
-                    let q = local.abs() - hitbox_config(&slot_info.hitbox).hitbox_size * 0.5;
+                        - hitbox_config(&slot_info.hitbox).hitbox_pos_offset();
+                    let q = local.abs() - hitbox_config(&slot_info.hitbox).hitbox_size() * 0.5;
                     let gap = q.max(glam::Vec3A::ZERO).length() + q.max_element().min(0.0) - 91.25;
                     eprintln!(
                         "START gap at the car packet {gap:.1} UU; car speed {:.0}, ball {:.0}; ticks from start to b {}",

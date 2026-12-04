@@ -163,7 +163,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let mut table: Vec<((usize, usize), Vec<f64>)> = Vec::new();
                 for start in 1..=horizon.min(30) {
                     for hold in 1..=24usize {
-                        arena.set_car_state_full(slot, pre_state);
+                        arena.seed_car_state(slot, pre_state);
                         let mut errors = vec![f64::NAN; post.len()];
                         for tick in 1..=horizon {
                             let mut controls = base;

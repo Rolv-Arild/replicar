@@ -372,7 +372,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let mut parked = BallState::default();
                 parked.phys.pos = Vec3A::new(0.0, 0.0, 1500.0);
                 arena.set_ball_state(parked);
-                arena.set_car_state_full(0, car_state(&packet, Vec3A::ZERO));
+                arena.seed_car_state(0, car_state(&packet, Vec3A::ZERO));
                 arena.set_car_controls(0, controls);
                 for _ in 0..steps {
                     step_arena_tick(arena);
@@ -403,7 +403,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let mut parked = BallState::default();
                 parked.phys.pos = Vec3A::new(0.0, 0.0, 1500.0);
                 arena.set_ball_state(parked);
-                arena.set_car_state_full(0, car_state(&packet, shift));
+                arena.seed_car_state(0, car_state(&packet, shift));
                 arena.set_car_controls(0, controls);
                 for _ in 0..stale {
                     step_arena_tick(arena);
@@ -449,7 +449,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let mut parked = BallState::default();
                 parked.phys.pos = Vec3A::new(0.0, 0.0, 1500.0);
                 arena.set_ball_state(parked);
-                arena.set_car_state_full(0, car_state(&packet, Vec3A::ZERO));
+                arena.seed_car_state(0, car_state(&packet, Vec3A::ZERO));
                 arena.set_car_controls(0, controls);
                 ball_only.set_ball_state(ball_state);
                 let mut min_gap = f32::MAX;
@@ -464,8 +464,8 @@ fn main() -> Result<(), Box<dyn Error>> {
                         let state = arena.get_car_state(0);
                         let local = state.phys.rot_mat.transpose()
                             * (ball_only.get_ball_state().phys.pos - state.phys.pos)
-                            - config.hitbox_pos_offset;
-                        let q = local.abs() - config.hitbox_size * 0.5;
+                            - config.hitbox_pos_offset();
+                        let q = local.abs() - config.hitbox_size() * 0.5;
                         let gap = q.max(Vec3A::ZERO).length() + q.max_element().min(0.0) - 91.25;
                         min_gap = min_gap.min(gap);
                     }
@@ -479,7 +479,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let mut parked = BallState::default();
                 parked.phys.pos = Vec3A::new(0.0, 0.0, 1500.0);
                 arena.set_ball_state(parked);
-                arena.set_car_state_full(0, car_state(&packet, Vec3A::ZERO));
+                arena.seed_car_state(0, car_state(&packet, Vec3A::ZERO));
                 arena.set_car_controls(0, controls);
                 let mut hit = false;
                 for s in 1..=(stale + k) {
@@ -491,7 +491,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     }
                     let mut state = *arena.get_car_state(0);
                     state.phys.pos += miss / steps as f32;
-                    arena.set_car_state_full(0, state);
+                    arena.seed_car_state(0, state);
                 }
                 (hit, (arena.get_ball_state().phys.vel - b.1).length())
             });
@@ -505,7 +505,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let mut hit = false;
                 if pre >= 0 {
                     arena.set_ball_state(far);
-                    arena.set_car_state_full(0, car_state(&packet, Vec3A::ZERO));
+                    arena.seed_car_state(0, car_state(&packet, Vec3A::ZERO));
                     arena.set_car_controls(0, controls);
                     for _ in 0..pre {
                         step_arena_tick(arena);
@@ -523,12 +523,12 @@ fn main() -> Result<(), Box<dyn Error>> {
                     far_car.phys.pos = Vec3A::new(0.0, 0.0, 1800.0);
                     far_car.phys.vel = Vec3A::ZERO;
                     far_car.set_contact_flags(false, [false; 4]);
-                    arena.set_car_state_full(0, far_car);
+                    arena.seed_car_state(0, far_car);
                     arena.set_ball_state(ball_state);
                     for _ in 0..lead {
                         step_arena_tick(arena);
                     }
-                    arena.set_car_state_full(0, car_state(&packet, Vec3A::ZERO));
+                    arena.seed_car_state(0, car_state(&packet, Vec3A::ZERO));
                     arena.set_car_controls(0, controls);
                     for _ in 0..(k - lead) {
                         for event in step_arena_tick(arena) {
