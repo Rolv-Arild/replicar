@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.4.0 (2026-12-04)
 
 RocketSim 0.4 (any compatible release from 0.4.0; 0.3 releases are no longer accepted). Conversion output changes. Rust users: `replicar` re-exports `rocketsim`, and `replicar::restore` and the conversion callback hand out RocketSim 0.4 types; put a restored car into an arena with `Arena::seed_car_state` (0.3's `set_car_state_full`).
 
