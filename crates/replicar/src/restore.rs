@@ -3,7 +3,7 @@
 //! the wheels only as touching or not (a touching wheel gets placeholder ray-hit fields), and nothing of
 //! RocketSim's hidden wheel and contact-solver state: a restored state is a snapshot to inspect or to start a new
 //! simulation from, not an exact continuation. For exact states, resimulate (`Converter::resimulate`). Put a car
-//! into an arena with `Arena::set_car_state_full` (`set_car_state` clears the contacts); in an arena that has run
+//! into an arena with `Arena::seed_car_state` (`place_car` clears the contacts); in an arena that has run
 //! before, `Arena::reset_car_transient_contacts` first drops the wheel state its own past left behind.
 
 use glam::{Mat3A, Quat, Vec3A};

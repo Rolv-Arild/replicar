@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+RocketSim 0.4 (any compatible release from 0.4.0; 0.3 releases are no longer accepted). Conversion output changes. Rust users: `replicar` re-exports `rocketsim`, and `replicar::restore` and the conversion callback hand out RocketSim 0.4 types; put a restored car into an arena with `Arena::seed_car_state` (0.3's `set_car_state_full`).
+
+- RocketSim 0.4.0. Against 0.3.7 the replay results are neutral (the evaluator's pooled rows in the third or fourth digit), the physics is closer to the game where the inputs are known (with an RLBot recording's true inputs, car rotation p90 twelve ticks ahead 2.5 -> 1.1 degrees), and `has_jumped` now clears on the ground a few ticks after a jump that has not lifted the car, as in the game's server data for a host recording (about 2% fewer takeoffs carry the flag). About 5% slower.
+
 ## 2.3.0 (2026-11-04)
 
 boxcars 0.13 and RocketSim 0.3.5. Conversion output changes only through RocketSim (0.3.4's small accuracy gains, 0.3.5's last digits). Rust users: `replicar::parse` and `Error::Parse` now carry boxcars 0.13 types, so code that names them with boxcars 0.12 needs updating.

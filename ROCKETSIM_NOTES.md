@@ -1,6 +1,6 @@
 # RocketSim observations for its developers
 
-This project does **not** modify RocketSim. Since 2026-11-03 it accepts any compatible crates.io `rocketsim` release from 0.3.5 (`rocketsim = "0.3.5"`, with `glam = "0.34.2"`; the newest is assumed best, and every file records the release that simulated it; 14); from 2026-11-01 any from 0.3.4; from 2026-10-27 any from 0.3.3 (13); from 2026-10-23 any from 0.3.2; from 2026-10-09 any 0.2 release from 0.2.9; it depended on exactly 0.2.7 (identical to `v3-rust` `dc5d60e`, 2026-10-06) from 2026-10-07; it was pinned to `9910c58` (2026-10-01, 0.2.4) until then, to `0b02051` (2026-09-28, 0.2.1) until 2026-10-04 and to `79f4d22f` (2026-08-26) until 2026-09-29, and entries below say what changed between those. **Re-check at 0.2.7 (2026-10-07):** every reproduction gives the same numbers as at `9910c58` to the printed precision apart from last digits (RESULTS.md, "RocketSim `9910c58` to crates.io 0.2.7"); no status changes, and the flipping car still reports |w| 7.45 rad/s. **Re-check at `9910c58` (2026-10-04):** the reproductions of every entry (`simulate_hit_probe` with scale 1 and 3, `simulate_flip_profile`, `diagnose_contact_model` with and without the impulse, `diagnose_contact_fit`, `diagnose_contacts`, `audit_tick_integrality`, `audit_car_tick_integrality`, `rlbot_onestep`) give the same numbers as at `0b02051` to the printed precision, apart from the last digit of a few tails, so no status changes; the flipping car still reports |w| 7.45 rad/s against the replay's 5.50. Where a difference from the game matters, the converter works around it in its own code. This file records apparent inaccuracies, with the evidence, the RocketSim source location, the workaround used here, and how sure we are, as hints for the RocketSim developers.
+This project does **not** modify RocketSim. Since 2026-12-04 it accepts any compatible crates.io `rocketsim` release from 0.4.0 (`rocketsim = "0.4.0"`, with `glam = "0.34.2"`; the newest is assumed best, and every file records the release that simulated it; 14, 15); from 2026-11-03 any from 0.3.5; from 2026-11-01 any from 0.3.4; from 2026-10-27 any from 0.3.3 (13); from 2026-10-23 any from 0.3.2; from 2026-10-09 any 0.2 release from 0.2.9; it depended on exactly 0.2.7 (identical to `v3-rust` `dc5d60e`, 2026-10-06) from 2026-10-07; it was pinned to `9910c58` (2026-10-01, 0.2.4) until then, to `0b02051` (2026-09-28, 0.2.1) until 2026-10-04 and to `79f4d22f` (2026-08-26) until 2026-09-29, and entries below say what changed between those. **Re-check at 0.2.7 (2026-10-07):** every reproduction gives the same numbers as at `9910c58` to the printed precision apart from last digits (RESULTS.md, "RocketSim `9910c58` to crates.io 0.2.7"); no status changes, and the flipping car still reports |w| 7.45 rad/s. **Re-check at `9910c58` (2026-10-04):** the reproductions of every entry (`simulate_hit_probe` with scale 1 and 3, `simulate_flip_profile`, `diagnose_contact_model` with and without the impulse, `diagnose_contact_fit`, `diagnose_contacts`, `audit_tick_integrality`, `audit_car_tick_integrality`, `rlbot_onestep`) give the same numbers as at `0b02051` to the printed precision, apart from the last digit of a few tails, so no status changes; the flipping car still reports |w| 7.45 rad/s against the replay's 5.50. Where a difference from the game matters, the converter works around it in its own code. This file records apparent inaccuracies, with the evidence, the RocketSim source location, the workaround used here, and how sure we are, as hints for the RocketSim developers.
 
 **How to read the evidence.** Replay packets are exact 120 Hz server states (`RESULTS.md`, "Replay packets are exact server ticks"): where RocketSim, started from one packet, disagrees with a later packet at that packet's exact tick, and the cause is not an unobserved player input, the discrepancy points at RocketSim. Sparse packets and missing inputs (pitch, roll, hold lengths) limit how much can be attributed. All measurements use the 60 `replays/train` replays unless noted; `replays/test` is untouched.
 
@@ -111,7 +111,9 @@ From `9910c58` to 0.2.7 (= `v3-rust` `dc5d60e`; RESULTS.md, "RocketSim `9910c58`
   from a snapshot cannot carry it. A struct literal cannot fill the private cache either, so a tool must start from
   `CarState::DEFAULT` and assign fields. **Workaround** in replicar (`crates/replicar/src/restore.rs`, v1
   `src/restoration.rs`): the normal goes in through the state's serde form (the `serde` feature), which serializes
-  the cache. A `set_world_contact_normal` (or a full-cache setter for replay use) would remove the need.
+  the cache. A `set_world_contact_normal` (or a full-cache setter for replay use) would remove the need. **0.4.0 adds
+  it** (`CarState::set_world_contact_normal`, with `Arena::seed_car_world_wheel_normals` for the previous wheel
+  normals); replicar still uses the serde route (a lead, 15).
 - **Hidden state still carries over, and the sticky-gate refresh is enough** (`set_car_state_full`: "Hidden wheel contacts and the sticky gate carry over"). Measured 2026-10-23 (RESULTS 'Fit leads'): a seeded state run for 24 ticks after three different previous trials matches the reference arena's own continuation bit for bit when `refresh_car_sticky_gate` follows the setter (driving, landing, a ball contact), and drifts by up to 0.05 UU and 0.8 UU/s without it. A one-car arena's `clone` costs 28 us, about 26 of its ticks.
 - **Hidden state in other tools** (`set_car_state_full`: "Hidden wheel contacts and the sticky gate carry over"),
   as the downstream project found in the C++ bindings (its feedback item 12: a car restored into an arena another
@@ -194,3 +196,29 @@ From `9910c58` to 0.2.7 (= `v3-rust` `dc5d60e`; RESULTS.md, "RocketSim `9910c58`
   43.1 -> 43.0 UU/s; every reproduction (`rlbot_reconstruction`, `rlbot_onestep`, `error_budget`, the hit probe, the
   contact model, `diagnose_contacts` with 941 touches missed) in the last digit, the flip profile identical. No status
   of the entries above changes.
+- **Re-check at 0.4.0 (2026-12-04).** 0.4.0 still calls `transpose_mul_vec3a` and requires `glam = "0.34"`, so the
+  workaround stays.
+
+## 15. 0.4: renamed state seed, private body fields, and a jump that resets on the ground (verified, 2026-12-04)
+
+- **API.** `Arena::set_car_state_full` is now `seed_car_state` (the same write; `set_car_state(index, core)` is
+  deprecated for `place_car`), and `CarBodyConfig`'s fields are private behind getters (`hitbox_size()`,
+  `hitbox_pos_offset()`) with builders and `CarBodyConfig::custom`. replicar and v1 no longer built (49 errors); the
+  port is the two renames (`9f56475`). This was a major release, so the daily check opened an issue (#13) instead of
+  failing. The `native-math` and `box-triangle-gjk` features are gone: engine-style scalar math and GJK/EPA contacts
+  are unconditional, and the default SAT contact path no longer exists. The default `rlbot` feature adds an observation
+  adapter with no dependencies.
+- **Jump flag.** A jump now resets on the ground once the minimum jump time plus a pad has passed and the car is not
+  jumping (as in RocketSim's C++ `Car::_UpdateJump`); at 0.3.7 `has_jumped` stayed set until the car left the ground.
+  Where a jump press leaves the wheels touching for a few ticks, 0.4.0 clears the flag and the car then leaves the
+  ground unjumped. Against the server's flag in LAN game 1 the host conversion agrees more often (98.12 -> 98.24% of
+  car rows) and the client's less (97.27 -> 97.18%; rows in the server's Jumping state without the flag 509 -> 703):
+  the client's inferred presses are less exact, and the reset now exposes it (RESULTS.md, "RocketSim 0.3.6, 0.3.7 and
+  0.4.0").
+- **Measured against 0.3.7** on the same code: `rlbot_onestep` with the true inputs much better in rotation and angular
+  velocity (12 ticks ahead, next-packet inputs: rotation p90 2.48 -> 1.10 deg, angular velocity p90 0.70 -> 0.27
+  rad/s; the jump window 4.37 -> 1.62 deg), position and velocity unchanged; against the server truth host car rows
+  within 0.02 UU 93.2 -> 93.4%; the evaluator's pooled rows in the third or fourth digit; the contact model slightly
+  better, `diagnose_contacts` (941 touches missed), the hit probe and `error_budget` in the last digit, the flip
+  profile identical; conversion 3-7% slower. 0.3.6 and 0.3.7, adopted by the daily check, had moved results in the
+  fourth digit. No status of entries 1-14 changes.
