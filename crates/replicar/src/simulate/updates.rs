@@ -52,6 +52,28 @@ pub(super) fn apply_update(
     applied
 }
 
+/// Whether `apply_update` sets the body's linear or angular velocity from an observed value.
+pub(super) fn observes_velocity(body: &NetworkBody, frame: FrameIndex, new_body: bool) -> bool {
+    body.linear_velocity
+        .as_ref()
+        .is_some_and(|v| applies(v, frame, new_body))
+        || body
+            .angular_velocity_raw
+            .as_ref()
+            .is_some_and(|v| applies(v, frame, new_body))
+}
+
+/// `velocity` limited to length `maximum` the way RocketSim does at the start of a tick (`limit_length`,
+/// `sim/quantize.rs`): scaled by `1 / length`, then by `maximum`.
+pub(crate) fn limit_length(velocity: Vec3A, maximum: f32) -> Vec3A {
+    let length_squared = velocity.length_squared();
+    if maximum * maximum < length_squared {
+        (velocity * (1.0 / length_squared.sqrt())) * maximum
+    } else {
+        velocity
+    }
+}
+
 /// An update with `sleeping` set omits the velocities: the body is at rest, and a stale velocity of an
 /// earlier update would carry it away. The simulated velocities are zeroed (inferred), unless the same
 /// update has a velocity. `None` when the body has no sleeping update at `frame`, else whether a velocity

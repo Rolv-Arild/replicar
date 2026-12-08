@@ -14,7 +14,7 @@ use replicar_format::{AirControlSource, FrameIndex, GroundControlSource, PlayerI
 use rocketsim::{Arena, ArenaConfig, ArenaEvent, ArenaState, CarControls, DemoMode, GameMode};
 
 pub use players::SimPlayer;
-pub(crate) use updates::{dodge_torque, network_controls};
+pub(crate) use updates::{dodge_torque, limit_length, network_controls};
 
 use crate::decode::{ActorId, CarLife, GameState, NetworkCar, NetworkFrame, NetworkReplay};
 use crate::infer::{AirSchedule, GroundSchedule, Inference};
@@ -233,6 +233,10 @@ pub struct TickRecord {
     pub ball: rocketsim::BallState,
     /// Per player slot. A car held on its spawn pose is shown as not demolished.
     pub cars: Vec<rocketsim::CarState>,
+    /// Per player slot: an update set the car's velocity or angular velocity at this tick, so they are observed
+    /// values. Otherwise the car's speeds are the simulation's, which can be over RocketSim's caps for one tick
+    /// (`limit_length`; the file's rows show them capped).
+    pub velocity_observed: Vec<bool>,
     pub control_sources: Vec<ControlSources>,
 }
 
@@ -492,6 +496,9 @@ struct Simulator<'a, 'i> {
     /// frames, by car life and frame.
     kickoff_ticks: BTreeMap<(CarLife, usize), u64>,
     ball_initialized: bool,
+    /// Per player slot: the sim tick at which an update last set the car's velocity or angular velocity from an
+    /// observed value (`record_tick` leaves those alone).
+    velocity_observed: HashMap<usize, u64>,
 }
 
 /// Simulates the replay, calling `on_frame` with every frame in order. `ticks` places each update at its
@@ -551,6 +558,7 @@ pub fn simulate(
         play_starts: 0,
         kickoff_ticks: BTreeMap::new(),
         ball_initialized: false,
+        velocity_observed: HashMap::new(),
     };
     for frame in &network.frames {
         on_frame(simulator.frame(frame)?);
@@ -2358,10 +2366,15 @@ impl<'a> Simulator<'a, '_> {
         let control_sources = (0..slots)
             .map(|slot| *sources(&mut self.control_sources, slot))
             .collect();
+        let tick = self.arena.tick_count();
+        let velocity_observed = (0..slots)
+            .map(|slot| self.velocity_observed.get(&slot) == Some(&tick))
+            .collect();
         self.stepped.push(TickRecord {
-            sim_tick: self.arena.tick_count(),
+            sim_tick: tick,
             ball: *self.arena.get_ball_state(),
             cars,
+            velocity_observed,
             control_sources,
         });
     }

@@ -83,6 +83,9 @@ impl Simulator<'_, '_> {
             *self.arena.get_car_state(slot)
         };
         let mut dirty = apply_update(&mut state.phys, &car.body, frame, new_life) || new_life;
+        if super::updates::observes_velocity(&car.body, frame, new_life) {
+            self.velocity_observed.insert(slot, self.arena.tick_count());
+        }
         dirty |= self.spawn(car, player, &mut state);
         dirty |= self.wreck(ctx, car, player, &mut state);
         if let Some(boost) = &car.boost

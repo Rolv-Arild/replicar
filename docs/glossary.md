@@ -36,7 +36,9 @@ tick row's state can use an update its frame carries: offline reconstruction, a 
 time). Its game values (period, clock, scores) and ping are the previous frame's, what was known at the tick; its
 update ages count from the update ticks; its seconds since update are null; its records are on frame rows.
 Between frames the state is simulation, not observation; at an update tick a body can jump by the simulation's
-error.
+error. A simulated car's speed is capped at 2300 UU/s and its angular speed at 5.5 rad/s, as RocketSim caps them at
+the start of the next tick (read after a step they can be over by a one-tick spike, up to 49 rad/s); the cap is on
+the row only, and a velocity an update sets at that tick stays as observed.
 
 **Rows** (`rows`, `tick_step` in the header). Which rows a file has: `ticks` (default; every simulated tick in play,
 or with `--tick-step N` those whose `sim_tick` is a multiple of N) or `frames` (one row per replay frame, about 30 per

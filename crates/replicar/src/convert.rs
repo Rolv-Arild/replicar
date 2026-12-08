@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use glam::{Mat3A, Quat};
+use glam::{Mat3A, Quat, Vec3A};
 use replicar_format::header::{FORMAT_VERSION, Header, PadInfo, PlayerInfo, SegmentInfo};
 use replicar_format::record::{
     Ball, BallContact, Body, BoostPickup, Car, CarInternals, Controls, Event, Frame, Future, Game,
@@ -24,7 +24,8 @@ use crate::infer::recorded::{RecordedInference, Recorder};
 use crate::infer::{FittedInference, Inference, InferenceOptions};
 use crate::resimulate::{from_group, to_group};
 use crate::simulate::{
-    HoldSource, SimPlayer, SimulatedFrame, Simulation, SimulationOptions, TickRecord, simulate,
+    HoldSource, SimPlayer, SimulatedFrame, Simulation, SimulationOptions, TickRecord, limit_length,
+    simulate,
 };
 use crate::update_ticks::{UpdateTicks, Withheld};
 use crate::{Error, Meshes};
@@ -698,7 +699,15 @@ fn tick_state(record: &TickRecord, frame_state: &State) -> State {
         },
         car_status: status,
         car_status_inferred: inferred,
-        cars: record.cars.iter().map(|c| Some(car(c))).collect(),
+        cars: record
+            .cars
+            .iter()
+            .enumerate()
+            .map(|(p, c)| {
+                let observed = record.velocity_observed.get(p).copied().unwrap_or(false);
+                Some(car_row(c, !observed))
+            })
+            .collect(),
         air_controls_source: record.control_sources.iter().map(|s| Some(s.0)).collect(),
         ground_controls_source: record.control_sources.iter().map(|s| Some(s.1)).collect(),
         pad_cooldowns: frame_state.pad_cooldowns.clone(),
@@ -737,6 +746,25 @@ fn controls(c: &CarControls) -> Controls {
         boost: c.boost,
         handbrake: c.handbrake,
     }
+}
+
+/// A car's row: `car`, with its speeds capped when `capped`. RocketSim caps a car's speed (2300 UU/s) and angular
+/// speed (5.5 rad/s) at the start of the next tick (`limit_and_quantize_car`), so a state read after a step can be
+/// over them for one tick (angular speed up to 49 rad/s; the server's never exceeds 5.5). A simulated tick's row
+/// shows the capped values; the arena is not touched (its next tick starts from the same state either way), and an
+/// observed value is left as the replay has it (ROCKETSIM_NOTES.md, "A state after a step is before the next
+/// tick's cap").
+fn car_row(c: &CarState, capped: bool) -> Car {
+    let mut row = car(c);
+    if capped {
+        let limit = |v: [f32; 3], max: f32| limit_length(Vec3A::from(v), max).to_array();
+        row.body.velocity = limit(row.body.velocity, rocketsim::consts::car::MAX_SPEED);
+        row.body.angular_velocity = limit(
+            row.body.angular_velocity,
+            rocketsim::consts::car::MAX_ANG_SPEED,
+        );
+    }
+    row
 }
 
 fn car(c: &CarState) -> Car {
