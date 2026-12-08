@@ -412,7 +412,10 @@ impl<'a> Rows<'a> {
         withheld: Withheld,
         rate: RowRate,
     ) -> Self {
-        let scoreboard = reconstruct(&network.frames);
+        let scoreboard = reconstruct(
+            &network.frames,
+            crate::mode::arena_mode(network.header.game_mode),
+        );
         let segments = segments(&network.frames, &scoreboard);
         Self {
             network,

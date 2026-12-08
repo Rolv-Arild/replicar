@@ -242,3 +242,17 @@ From `9910c58` to 0.2.7 (= `v3-rust` `dc5d60e`; RESULTS.md, "RocketSim `9910c58`
   exact 93.4 -> 93.5%, client 57.2 -> 57.9%, host boost error p99 1.72 -> 1.28 (game 1); `rlbot_onestep`, the contact
   model, the hit probe and the flip profile unchanged, `diagnose_contacts` sim-hit velocity error p90 373.7 -> 378.1
   UU/s; conversion 7-15% slower. No status of entries 1-15 changes.
+
+## 17. Dropshot: a car on the floor rests 0.65 UU lower than in the game (suspected, 2026-12-09)
+
+- **Measured.** On dropshot's arena a car at rest on the floor is at z = 19.14-19.16 in the replays and settles to
+  18.5 in RocketSim 0.4.1 within about 8 ticks of each update, so every update restarts the drift. The on-ground car
+  z error (simulated minus replay, 156k updates of 20 train replays) has median -0.46 UU (p10 -0.57, p90 0.00); in
+  hoops, snow day and heatseeker it is 0.002. It is why dropshot's 1-step car position p50 is 0.41 UU (soccar 0.03).
+- **Reproduction.** `replays/modes/dropshot/train/3v3/009f641c...`, car 0, frames 124-135
+  (`replicar convert --experimental-modes --with resimulation,network,diagnostics`).
+- **Source.** `src/sim/consts.rs:103-120` (`get_aabb`: dropshot's floor at z = 1.5) and `src/sim/arena/base.rs:558-565`
+  (the floor plane at `aabb.min.z`) and `:609-617` (the tiles shifted down by their margin). The car's rest height
+  above a floor is about 17 (18.5 here); the game's 19.15 suggests a floor at about 2.15.
+- **Workaround.** None yet. **Status:** suspected (the cause is inferred from the rest heights, not from the game's
+  arena geometry).

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use glam::{Mat3A, Vec3A};
 use replicar_format::{FrameIndex, PlayerIndex};
-use rocketsim::{Arena, BallState, CarControls, CarState};
+use rocketsim::{Arena, CarControls, CarState};
 
 use super::PressInFlight;
 use super::fits::seed_car;
@@ -240,12 +240,10 @@ fn flip_forward(
     press_tick: Option<u64>,
     segments: &[air::Segment],
 ) -> (Mat3A, Vec3A) {
-    let mut parked = BallState::default();
-    parked.phys.pos = Vec3A::new(0.0, 0.0, 1800.0);
-    if (start.phys.pos - parked.phys.pos).length() < 600.0 {
-        parked.phys.pos = Vec3A::new(3000.0, 4000.0, 300.0);
-    }
-    scratch.set_ball_state(parked);
+    scratch.set_ball_state(crate::mode::parked_ball(
+        scratch.game_mode(),
+        start.phys.pos,
+    ));
     seed_car(scratch, *start, now);
     let mut tick = now;
     for &(controls, n) in segments {

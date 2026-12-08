@@ -171,7 +171,7 @@ mod tests {
             (Active, None),
             (Active, None),
         ]);
-        let scoreboard = reconstruct(&frames);
+        let scoreboard = reconstruct(&frames, rocketsim::GameMode::Soccar);
         let found = segments(&frames, &scoreboard);
         assert_eq!(
             found,
@@ -219,7 +219,7 @@ mod tests {
         for (i, f) in frames.iter_mut().enumerate() {
             f.seconds_remaining = Some(sent(if i < 2 { 1 } else { 0 }, i as u32));
         }
-        let scoreboard = reconstruct(&frames);
+        let scoreboard = reconstruct(&frames, rocketsim::GameMode::Soccar);
         assert!(matches!(
             scoreboard[2].clock_phase,
             ClockPhase::Expired | ClockPhase::Decided

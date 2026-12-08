@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Game modes, in progress: a replay's mode (soccar, hoops, heatseeker, snow day, dropshot) is read from the ball and game event it announces, recorded in the header's `game_mode` (a file without it reads as soccar), and simulated in RocketSim's arena for that mode. The other modes convert only with the hidden `--experimental-modes` until each is measured. The ball's radius and rest height, the speed limits, the arena's bounds, the spawn boost and the known maps come from RocketSim's per-mode values; heatseeker's pads are disabled (the game never awards them); dropshot's players are recognised. Soccar output is unchanged apart from the header field.
+
 ## 2.5.0 (2026-12-08)
 
 RocketSim 0.4.1 and fixes from a downstream user's feedback. Conversion output changes: kickoff rows, a woken ball, unique `sim_tick`, limited speeds in tick rows, and two new state columns (files of earlier 2.x releases still read). The evaluator's held-out results are slightly better.

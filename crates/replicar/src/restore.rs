@@ -93,7 +93,7 @@ fn car_state(car: &Car) -> CarState {
 /// the pads of the header's layout.
 pub fn arena_state(header: &Header, row: &replicar_format::StateRow) -> Result<ArenaState, Error> {
     let mode = ReplayGameMode::from_name(&header.game_mode)
-        .and_then(crate::mode::rocketsim_mode)
+        .map(crate::mode::arena_mode)
         .ok_or_else(|| invalid(format!("unknown game mode {}", header.game_mode)))?;
     let mut state = ArenaState::new_empty(mode);
     state.tick_count = row.sim_tick;

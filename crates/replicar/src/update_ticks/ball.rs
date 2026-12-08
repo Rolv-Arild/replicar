@@ -9,14 +9,19 @@ use rocketsim::CarBodyConfig;
 use super::CarSample;
 use super::chains::{ChainPacket, RawRun};
 use crate::decode::CarLife;
+use crate::mode::BallModel;
 
 const DT: f32 = 1.0 / 120.0;
 
 /// One tick of the ball in free flight: gravity, then the exponential damping, and the position moves with
 /// the new velocity (against server states: 0.008 UU/s and 0.005 UU per tick).
-fn free_step(pos: [f32; 3], vel: [f32; 3]) -> ([f32; 3], [f32; 3]) {
-    let keep = 0.97f32.powf(DT);
-    let vel = [vel[0] * keep, vel[1] * keep, vel[2] * keep - 650.0 * DT];
+fn free_step(ball: &BallModel, pos: [f32; 3], vel: [f32; 3]) -> ([f32; 3], [f32; 3]) {
+    let keep = (1.0 - ball.drag).powf(DT);
+    let vel = [
+        vel[0] * keep,
+        vel[1] * keep,
+        vel[2] * keep + ball.gravity_z * DT,
+    ];
     (
         [
             pos[0] + vel[0] * DT,
@@ -28,21 +33,20 @@ fn free_step(pos: [f32; 3], vel: [f32; 3]) -> ([f32; 3], [f32; 3]) {
 }
 
 /// The inverse of `free_step`: the state one tick earlier.
-fn free_step_back(pos: [f32; 3], vel: [f32; 3]) -> ([f32; 3], [f32; 3]) {
-    let keep = 0.97f32.powf(DT);
+fn free_step_back(ball: &BallModel, pos: [f32; 3], vel: [f32; 3]) -> ([f32; 3], [f32; 3]) {
+    let keep = (1.0 - ball.drag).powf(DT);
     (
         [
             pos[0] - vel[0] * DT,
             pos[1] - vel[1] * DT,
             pos[2] - vel[2] * DT,
         ],
-        [vel[0] / keep, vel[1] / keep, (vel[2] + 650.0 * DT) / keep],
+        [
+            vel[0] / keep,
+            vel[1] / keep,
+            (vel[2] - ball.gravity_z * DT) / keep,
+        ],
     )
-}
-
-/// Away from the floor, ceiling, side walls and goals, where a bounce would change the velocity like a hit.
-fn in_free_air(pos: [f32; 3]) -> bool {
-    pos[2] > 125.0 && pos[2] < 1900.0 && pos[0].abs() < 3900.0 && pos[1].abs() < 4900.0
 }
 
 /// A hit between two ball updates that the chain bridged: the last free-flight state before it.
@@ -62,6 +66,7 @@ pub(super) struct BallHit {
 /// component across the velocity change wins, by more than 2 UU over every other candidate, or the pair is
 /// not used. Returns `d`, the ticks from the first update to the hit, and the ball's position there.
 pub(super) fn ball_hit_interval_ticks(
+    ball: &BallModel,
     a: &ChainPacket,
     b: &ChainPacket,
     d_lo: i64,
@@ -86,8 +91,8 @@ pub(super) fn ball_hit_interval_ticks(
     let mut pre = vec![a.pos];
     let (mut p, mut v) = (a.pos, a.vel);
     for _ in 0..steps {
-        (p, v) = free_step(p, v);
-        if !in_free_air(p) {
+        (p, v) = free_step(ball, p, v);
+        if !ball.in_free_air(p) {
             break;
         }
         pre.push(p);
@@ -95,13 +100,13 @@ pub(super) fn ball_hit_interval_ticks(
     let mut post = vec![b.pos];
     let (mut p, mut v) = (b.pos, b.vel);
     for _ in 0..steps {
-        (p, v) = free_step_back(p, v);
-        if !in_free_air(p) {
+        (p, v) = free_step_back(ball, p, v);
+        if !ball.in_free_air(p) {
             break;
         }
         post.push(p);
     }
-    if !in_free_air(a.pos) || !in_free_air(b.pos) {
+    if !ball.in_free_air(a.pos) || !ball.in_free_air(b.pos) {
         return None;
     }
     let mut costs: Vec<(i64, usize, f32)> = Vec::new();
@@ -181,6 +186,7 @@ pub(super) fn place_ball_runs(
 /// ball); it is evaluated on a grid of offsets, and the first step where the median gap reaches zero is
 /// interpolated linearly. (On the two remote-client games, truth 3.1 ticks: 2.75 and 2.97.)
 pub(super) fn estimate_ball_car_offset(
+    ball: &BallModel,
     hits: &[BallHit],
     ball_runs: &[RawRun],
     car_runs: &[(CarLife, RawRun)],
@@ -193,7 +199,7 @@ pub(super) fn estimate_ball_car_offset(
         let offset = step as f32 * STEP;
         let mut placed = ball_runs.to_vec();
         place_ball_runs(&mut placed, car_runs, offset);
-        let gap = median_hit_gap(hits, &placed, car_runs, samples, hitboxes)?;
+        let gap = median_hit_gap(ball, hits, &placed, car_runs, samples, hitboxes)?;
         if gap <= 0.0 {
             let (before, gap_before) = previous?;
             return Some(before + STEP * gap_before / (gap_before - gap));
@@ -208,6 +214,7 @@ pub(super) fn estimate_ball_car_offset(
 /// the hit is extrapolated to it with its velocity, gravity when off the ground, and its angular velocity
 /// (a few UU of error over a few ticks). `None` with fewer than 20 hits.
 fn median_hit_gap(
+    model: &BallModel,
     hits: &[BallHit],
     ball_runs: &[RawRun],
     car_runs: &[(CarLife, RawRun)],
@@ -246,7 +253,11 @@ fn median_hit_gap(
                 continue;
             };
             let seconds = delta as f32 / 120.0;
-            let gravity = if sample.pos.z > 30.0 { -650.0 } else { 0.0 };
+            let gravity = if sample.pos.z > 30.0 {
+                model.gravity_z
+            } else {
+                0.0
+            };
             let pos = sample.pos
                 + sample.vel * seconds
                 + Vec3A::new(0.0, 0.0, 0.5 * gravity * seconds * seconds);
@@ -255,7 +266,7 @@ fn median_hit_gap(
             );
             let local = rot.transpose() * (ball - pos) - config.hitbox_pos_offset();
             let q = local.abs() - config.hitbox_size() * 0.5;
-            let gap = q.max(Vec3A::ZERO).length() + q.max_element().min(0.0) - 91.25;
+            let gap = q.max(Vec3A::ZERO).length() + q.max_element().min(0.0) - model.radius;
             best = Some(best.map_or(gap, |b: f32| b.min(gap)));
         }
         if let Some(gap) = best {
@@ -276,8 +287,9 @@ mod tests {
     #[test]
     fn a_free_flight_step_back_undoes_a_step() {
         let (pos, vel) = ([100.0, -200.0, 800.0], [1200.0, 300.0, -500.0]);
-        let (p1, v1) = free_step(pos, vel);
-        let (p0, v0) = free_step_back(p1, v1);
+        let ball = BallModel::new(rocketsim::GameMode::Soccar);
+        let (p1, v1) = free_step(&ball, pos, vel);
+        let (p0, v0) = free_step_back(&ball, p1, v1);
         for i in 0..3 {
             assert!((p0[i] - pos[i]).abs() < 1e-3 && (v0[i] - vel[i]).abs() < 1e-3);
         }
@@ -286,6 +298,7 @@ mod tests {
     /// Two free-flight paths that meet: a ball flying for 7 ticks, hit to a new velocity, flying 5 more.
     #[test]
     fn a_hit_between_two_updates_recovers_the_elapsed_ticks() {
+        let ball = BallModel::new(rocketsim::GameMode::Soccar);
         let (mut p, mut v) = ([0.0, 0.0, 600.0], [800.0, 0.0, 0.0]);
         let a = ChainPacket {
             frame: 0,
@@ -293,19 +306,19 @@ mod tests {
             vel: v,
         };
         for _ in 0..7 {
-            (p, v) = free_step(p, v);
+            (p, v) = free_step(&ball, p, v);
         }
         let hit_pos = p;
         v = [v[0] - 600.0, v[1] + 900.0, v[2] + 300.0];
         for _ in 0..5 {
-            (p, v) = free_step(p, v);
+            (p, v) = free_step(&ball, p, v);
         }
         let b = ChainPacket {
             frame: 3,
             pos: p,
             vel: v,
         };
-        let (d, t1, at) = ball_hit_interval_ticks(&a, &b, 8, 16).unwrap();
+        let (d, t1, at) = ball_hit_interval_ticks(&ball, &a, &b, 8, 16).unwrap();
         assert_eq!(d, 12);
         assert_eq!(t1, 7);
         assert!((0..3).all(|i| (at[i] - hit_pos[i]).abs() < 1e-3));

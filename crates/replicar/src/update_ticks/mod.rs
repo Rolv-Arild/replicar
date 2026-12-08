@@ -168,6 +168,7 @@ pub fn infer_bridged(
             && !withheld.contains(b)
     };
     let timeline = chains::Timeline::new(frames);
+    let ball_model = crate::mode::BallModel::new(crate::mode::arena_mode(network.header.game_mode));
 
     // The ball: smooth motion between consecutive frames, and hits bridged by the free-flight paths.
     let ball_packets: Vec<ChainPacket> = frames
@@ -198,7 +199,8 @@ pub fn infer_bridged(
             if !(bridge_ok(a.frame, b.frame) && b.frame - a.frame <= 3) {
                 return None;
             }
-            let (d, ticks_after_a, ball_pos) = ball_hit_interval_ticks(a, b, d_lo, d_hi)?;
+            let (d, ticks_after_a, ball_pos) =
+                ball_hit_interval_ticks(&ball_model, a, b, d_lo, d_hi)?;
             ball_hits.push(BallHit {
                 frame_a: a.frame,
                 frame_b: b.frame,
@@ -307,6 +309,7 @@ pub fn infer_bridged(
         .map(|((life, run), owned)| (*life, keep_owned(run, owned)))
         .collect();
     let offset = ball::estimate_ball_car_offset(
+        &ball_model,
         &ball_hits,
         &ball_runs,
         &owned_car_runs,

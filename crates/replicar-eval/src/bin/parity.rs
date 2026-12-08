@@ -342,7 +342,10 @@ fn simulate_rung(bytes: &[u8], rung: Rung) -> Result<Option<String>, Box<dyn Err
             })
             .unwrap_or_default(),
     );
-    let scoreboard = replicar::annotate::scoreboard::reconstruct(&network.frames);
+    let scoreboard = replicar::annotate::scoreboard::reconstruct(
+        &network.frames,
+        replicar::mode::arena_mode(network.header.game_mode),
+    );
     let segments = replicar::annotate::segments::segment_frames(
         &network.frames,
         &replicar::annotate::segments::segments(&network.frames, &scoreboard),

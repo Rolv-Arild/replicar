@@ -78,7 +78,10 @@ impl Simulator<'_, '_> {
             }
         }
         let mut state = if new_life {
-            CarState::default()
+            // The mode's spawn boost (soccar 33.3, heatseeker and dropshot 100) until the replay says otherwise.
+            let mut spawned = CarState::default();
+            spawned.boost = self.arena.mutator_config().car_spawn_boost_amount;
+            spawned
         } else {
             *self.arena.get_car_state(slot)
         };

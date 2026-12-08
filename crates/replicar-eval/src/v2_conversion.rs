@@ -413,7 +413,10 @@ pub fn convert_network(
         ),
         _ => Vec::new(),
     });
-    let scoreboard = reconstruct(&network.frames);
+    let scoreboard = reconstruct(
+        &network.frames,
+        replicar::mode::arena_mode(network.header.game_mode),
+    );
     let mut decider = Decider::default();
     let mut frames = Vec::with_capacity(network.frames.len());
     let mut position_residuals = Vec::new();

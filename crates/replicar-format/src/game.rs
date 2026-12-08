@@ -3,9 +3,8 @@
 
 /// The game mode a replay was played in (docs/glossary.md, "Game mode"). A replay whose ball and game event are
 /// soccar's is soccar. The decoder reads the mode from the archetypes the replay announces in frame 0 (the ball's
-/// and the game event's, which agree on every replay measured); the game event's replicated `(major, minor)` game
-/// mode is a fallback that no replay measured sends. `from_numbers` is VirxEC's mapping of that pair, UNVERIFIED:
-/// (0, 0) soccar, (1, 0) hoops, (2, 0) heatseeker, (3, 0) snowday, (4, 0) dropshot.
+/// and the game event's, which agree on every replay measured). The game event's replicated `GameMode` pair is not
+/// used: no replay measured sends it, and its numbering is unverified.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum ReplayGameMode {
     #[default]
@@ -14,35 +13,20 @@ pub enum ReplayGameMode {
     Heatseeker,
     Snowday,
     Dropshot,
-    /// A pair the mapping does not know.
-    Other(u8, u8),
 }
 
 impl ReplayGameMode {
-    /// The mode of a replicated `(major, minor)` game mode.
-    #[must_use]
-    pub fn from_numbers(major: u8, minor: u8) -> Self {
-        match (major, minor) {
-            (0, 0) => Self::Soccar,
-            (1, 0) => Self::Hoops,
-            (2, 0) => Self::Heatseeker,
-            (3, 0) => Self::Snowday,
-            (4, 0) => Self::Dropshot,
-            (major, minor) => Self::Other(major, minor),
-        }
-    }
-
-    /// The name the header stores: `soccar`, `hoops`, `heatseeker`, `snowday`, `dropshot` or `other_<major>_<minor>`.
+    /// The name the header stores: `soccar`, `hoops`, `heatseeker`, `snowday` or `dropshot`.
     #[must_use]
     pub fn name(self) -> String {
         match self {
-            Self::Soccar => "soccar".to_owned(),
-            Self::Hoops => "hoops".to_owned(),
-            Self::Heatseeker => "heatseeker".to_owned(),
-            Self::Snowday => "snowday".to_owned(),
-            Self::Dropshot => "dropshot".to_owned(),
-            Self::Other(major, minor) => format!("other_{major}_{minor}"),
+            Self::Soccar => "soccar",
+            Self::Hoops => "hoops",
+            Self::Heatseeker => "heatseeker",
+            Self::Snowday => "snowday",
+            Self::Dropshot => "dropshot",
         }
+        .to_owned()
     }
 
     /// The mode a header's name stands for.
@@ -54,15 +38,7 @@ impl ReplayGameMode {
             "heatseeker" => Self::Heatseeker,
             "snowday" => Self::Snowday,
             "dropshot" => Self::Dropshot,
-            other => {
-                let mut parts = other.strip_prefix("other_")?.split('_');
-                let major = parts.next()?.parse().ok()?;
-                let minor = parts.next()?.parse().ok()?;
-                if parts.next().is_some() {
-                    return None;
-                }
-                Self::Other(major, minor)
-            }
+            _ => return None,
         })
     }
 }

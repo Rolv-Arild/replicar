@@ -518,7 +518,7 @@ pub fn simulate(
     mut on_frame: impl FnMut(SimulatedFrame),
 ) -> Result<Simulation, Error> {
     let mode = crate::mode::check(network.header.game_mode, meshes, options.experimental_modes)?;
-    let mut config = crate::mode::arena_config(mode);
+    let mut config = crate::mode::simulation_config(mode);
     config.rng_seed = Some(options.seed);
     if !options.simulated_demolitions {
         // The replay reports every demolition; RocketSim's own rule reproduced 83% of them and invented as many
@@ -1706,9 +1706,13 @@ impl<'a> Simulator<'a, '_> {
     /// its offset, the ball's radius), a copy of the arena is stepped with the controls held, and the car may touch
     /// if on any tick its hitbox comes within 15 UU of the ball or its bounding sphere within 10 UU of another car's.
     fn may_touch(&self, slot: usize, v1: glam::Vec3A, ticks: u64) -> bool {
-        const BALL_RADIUS: f32 = 91.25;
         const MARGIN: f32 = 10.0;
         let seconds = ticks as f32 / 120.0;
+        let mutators = self.arena.mutator_config();
+        let (ball_radius, gravity) = (
+            crate::mode::ball_radius(self.arena.game_mode()),
+            mutators.gravity.z.abs(),
+        );
         let radius = |slot: usize| {
             let config = &self.arena.get_car_info(slot).config;
             config.hitbox_size().length() * 0.5 + config.hitbox_pos_offset().length()
@@ -1725,7 +1729,7 @@ impl<'a> Simulator<'a, '_> {
             })
             .collect();
         let ball = self.arena.get_ball_state().phys;
-        let ball_reach = BALL_RADIUS + (ball.vel.length() + 650.0 * seconds) * seconds;
+        let ball_reach = ball_radius + (ball.vel.length() + gravity * seconds) * seconds;
         let near_ball = (state.phys.pos - ball.pos).length() < reach + ball_reach;
         if others.is_empty() && !near_ball {
             return false;
@@ -1737,7 +1741,7 @@ impl<'a> Simulator<'a, '_> {
                 - config.hitbox_pos_offset();
             let q = local.abs() - config.hitbox_size() * 0.5;
             let ball_gap =
-                q.max(glam::Vec3A::ZERO).length() + q.max_element().min(0.0) - BALL_RADIUS;
+                q.max(glam::Vec3A::ZERO).length() + q.max_element().min(0.0) - ball_radius;
             (near_ball && ball_gap < 15.0)
                 || others.iter().any(|&other| {
                     (arena.get_car_state(other).phys.pos - car.pos).length()

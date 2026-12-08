@@ -32,6 +32,8 @@ pub struct BallInterval {
     pub position_residual: f32,
     /// The ball-only rollout from the first update, tick by tick: where the ball would be without a contact.
     pub path: Vec<[f32; 3]>,
+    /// The mode's ball radius (UU): the contact gap is measured to the ball's surface.
+    pub radius: f32,
 }
 
 fn ball_state(body: &NetworkBody, frame: usize) -> Option<BallState> {
@@ -63,6 +65,7 @@ pub fn ball_intervals(
     mode: GameMode,
 ) -> Vec<BallInterval> {
     let mut arena = Arena::new_with_config(crate::mode::arena_config(mode));
+    let radius = crate::mode::ball_radius(mode);
     let first_time = f64::from(frames.first().map_or(0.0, |f| f.time));
     let timeline =
         |frame: usize| ((f64::from(frames[frame].time) - first_time) * 120.0).round() as i64;
@@ -155,6 +158,7 @@ pub fn ball_intervals(
             velocity_residual,
             position_residual,
             path: states[..path_len as usize].iter().map(|s| s.2).collect(),
+            radius,
         });
     }
     out

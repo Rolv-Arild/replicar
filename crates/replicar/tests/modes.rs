@@ -46,7 +46,6 @@ fn only_soccar_runs_without_the_experimental_option() {
         ReplayGameMode::Heatseeker,
         ReplayGameMode::Snowday,
         ReplayGameMode::Dropshot,
-        ReplayGameMode::Other(9, 9),
     ] {
         assert!(matches!(
             replicar::mode::check(mode, &meshes, false),
@@ -77,11 +76,6 @@ fn experimental_modes_need_their_meshes_and_a_mode_rocketsim_has() {
             rocketsim
         );
     }
-    // A pair RocketSim has no mode for is refused even then.
-    assert!(matches!(
-        replicar::mode::check(ReplayGameMode::Other(9, 9), &meshes, true),
-        Err(Error::UnsupportedMode(_))
-    ));
     // Hoops and dropshot need their own meshes: the error names the folder when they are missing.
     for (mode, rocketsim) in [
         (ReplayGameMode::Hoops, GameMode::Hoops),

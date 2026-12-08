@@ -20,8 +20,9 @@ use crate::decode::{GameState, NetworkFrame};
 use crate::simulate::SimEvent;
 
 const TICKS_PER_SECOND: f64 = 120.0;
-/// A ball update below this height (UU, centre; the ball's radius is 91.25) is a floor contact.
-const GROUND_HEIGHT: f32 = 100.0;
+/// A ball update below the ball's resting height plus this (UU) is a floor contact: soccar's 100 above a centre
+/// at the radius 91.25.
+const GROUND_MARGIN: f32 = 8.75;
 
 /// The scoreboard of one frame.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -43,7 +44,8 @@ struct Run {
 
 /// The scoreboard of every frame.
 #[must_use]
-pub fn reconstruct(frames: &[NetworkFrame]) -> Vec<Scoreboard> {
+pub fn reconstruct(frames: &[NetworkFrame], mode: rocketsim::GameMode) -> Vec<Scoreboard> {
+    let ground_height = crate::mode::BallModel::new(mode).half_height + GROUND_MARGIN;
     let first_time = f64::from(frames.first().map_or(0.0, |f| f.time));
     let timeline = |f: usize| (f64::from(frames[f].time) - first_time) * TICKS_PER_SECOND;
     let state_of = |f: usize| frames[f].game_state.as_ref().map(|s| &s.value);
@@ -165,7 +167,7 @@ pub fn reconstruct(frames: &[NetworkFrame]) -> Vec<Scoreboard> {
                         .ball
                         .as_ref()
                         .and_then(|b| b.position.as_ref())
-                        .is_some_and(|p| p.frame.get() == f && p.value[2] < GROUND_HEIGHT)
+                        .is_some_and(|p| p.frame.get() == f && p.value[2] < ground_height)
                 });
                 if let Some(decided) = decided {
                     for state in &mut out[decided..=last] {
@@ -318,7 +320,7 @@ mod tests {
                 clock_frame(i, state, truth(t).ceil() as i32, false)
             })
             .collect();
-        let sb = reconstruct(&frames);
+        let sb = reconstruct(&frames, rocketsim::GameMode::Soccar);
         let worst = sb
             .iter()
             .enumerate()
@@ -351,7 +353,7 @@ mod tests {
                 }
             })
             .collect();
-        let sb = reconstruct(&frames);
+        let sb = reconstruct(&frames, rocketsim::GameMode::Soccar);
         assert_eq!(sb[10].clock_phase, ClockPhase::Countdown);
         assert_eq!(sb[30].clock_phase, ClockPhase::Kickoff);
         for (i, s) in sb.iter().enumerate().skip(30) {

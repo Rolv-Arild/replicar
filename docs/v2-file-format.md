@@ -145,7 +145,7 @@ JSON in the Parquet key-value metadata under `replicar`:
 | `replay_sha256` | the replay file's SHA-256 |
 | `replicar_version`, `rocketsim_version` | the builds that wrote the file (resimulation needs the same RocketSim) |
 | `groups`, `precision`, `rows`, `tick_step`, `all_frames` | what the file holds (`rows`: `ticks` or `frames`) |
-| `game_mode` | `soccar`, `hoops`, `heatseeker`, `snowday`, `dropshot` or `other_<major>_<minor>`: the replay's game mode (glossary, "Game mode"); a file without the key is soccar |
+| `game_mode` | `soccar`, `hoops`, `heatseeker`, `snowday` or `dropshot`: the replay's game mode (glossary, "Game mode"); a file without the key is soccar |
 | `platform` | where the states were simulated (`x86_64-linux`, ...): only the same platform resimulates them exactly |
 | `players` | per player index: `index`, `key`, `name`, `team` (0 blue, 1 orange), `body_product_id`, `hitbox`, `final_stats` (each counter's last value in the replay, by `stat_events` kind and `score`: every kind of `counted_stats`, 0 when the player's counter was never sent; the other kinds are absent, unknown) |
 | `counted_stats` | the `stat_events` kinds the replay's object table names: counted by its build. A kind not named is unknown (builds before September 2026 name `demolition` only once someone has one) |

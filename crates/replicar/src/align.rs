@@ -266,11 +266,7 @@ pub fn align_contacts(
         };
         // Where the ball waits while the car runs alone: out of reach (a car on the ceiling would touch it
         // at the centre).
-        let mut parked = BallState::default();
-        parked.phys.pos = Vec3A::new(0.0, 0.0, 1800.0);
-        if (car_state.phys.pos - parked.phys.pos).length() < 600.0 {
-            parked.phys.pos = Vec3A::new(3000.0, 4000.0, 300.0);
-        }
+        let parked = crate::mode::parked_ball(mode, car_state.phys.pos);
         let mut residuals: Vec<(i64, f32)> = Vec::new();
         for shift in SHIFTS {
             let tick_c = car_tick + shift;

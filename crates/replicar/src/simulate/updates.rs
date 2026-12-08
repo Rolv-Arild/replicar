@@ -193,10 +193,13 @@ pub(crate) fn dodge_torque(
 /// RocketSim limits speeds at the start of each tick, so a state read after a step can exceed the limits
 /// recorded server states obey (ROCKETSIM_NOTES.md, entry 2): apply them to the state.
 pub(super) fn limit_velocities(arena: &mut Arena, car_count: usize) {
-    const CAR_MAX_SPEED: f32 = 2300.0;
-    const CAR_MAX_ANGULAR_SPEED: f32 = 5.5;
-    const BALL_MAX_SPEED: f32 = 6000.0;
-    const BALL_MAX_ANGULAR_SPEED: f32 = 6.0;
+    // RocketSim's limits, the same in every mode: the car's (`consts.rs:231, 252`), the ball's speed from the
+    // arena's mutators (6000, `consts.rs:534`; heatseeker's own 4600 is its seek speed, `consts.rs:873`) and the
+    // ball's angular speed (`consts.rs:522`).
+    const CAR_MAX_SPEED: f32 = rocketsim::consts::car::MAX_SPEED;
+    const CAR_MAX_ANGULAR_SPEED: f32 = rocketsim::consts::car::MAX_ANG_SPEED;
+    const BALL_MAX_ANGULAR_SPEED: f32 = rocketsim::consts::ball::MAX_ANG_SPEED;
+    let ball_max_speed = arena.mutator_config().ball_max_speed;
     let limit = |velocity: Vec3A, maximum: f32| {
         let speed = velocity.length();
         (speed > maximum).then(|| velocity * (maximum / speed))
@@ -212,7 +215,7 @@ pub(super) fn limit_velocities(arena: &mut Arena, car_count: usize) {
         }
     }
     let mut ball = *arena.get_ball_state();
-    let linear = limit(ball.phys.vel, BALL_MAX_SPEED);
+    let linear = limit(ball.phys.vel, ball_max_speed);
     let angular = limit(ball.phys.ang_vel, BALL_MAX_ANGULAR_SPEED);
     if linear.is_some() || angular.is_some() {
         ball.phys.vel = linear.unwrap_or(ball.phys.vel);

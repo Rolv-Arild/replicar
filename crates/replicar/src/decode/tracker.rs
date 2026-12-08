@@ -132,7 +132,8 @@ fn classify(class: &str) -> ActorKind {
         ActorKind::Team(Team::Blue)
     } else if class.ends_with("Team1") {
         ActorKind::Team(Team::Orange)
-    } else if class.contains("__PRI_TA") {
+    } else if class.contains("Default__PRI_") && class.ends_with("_TA") {
+        // `TAGame.Default__PRI_TA`, and a mode's subclass of it (dropshot's `Default__PRI_Breakout_TA`).
         ActorKind::Player
     } else if class.contains("CarComponent_Boost") {
         ActorKind::Component(Component::Boost)
@@ -490,13 +491,6 @@ impl Tracker {
                     self.overtime = Some(NetworkValue::replay(*overtime, frame));
                 }
             }
-            GAME_MODE => {
-                if let Attribute::GameMode(major, minor) = attribute
-                    && self.game_mode.is_none()
-                {
-                    self.game_mode = Some(ReplayGameMode::from_numbers(*major, *minor));
-                }
-            }
             GAME_STATE => {
                 if let Attribute::Int(index) = attribute
                     && let Some(name) = usize::try_from(*index)
@@ -829,16 +823,42 @@ const KNOWN_MAPS: [&str; 18] = [
     "woods_p",
 ];
 
-/// What makes a replay non-standard for the soccar arena replicar simulates: an unknown map, a game
+/// The maps measured on the train split of a mode other than soccar, which only that mode is played on (lower
+/// case). Heatseeker and snow day are also played on soccar's maps (`KNOWN_MAPS`).
+fn mode_maps(mode: ReplayGameMode) -> &'static [&'static str] {
+    match mode {
+        ReplayGameMode::Soccar => &[],
+        ReplayGameMode::Hoops => &["hoopsstadium_p", "hoopsstreet_p"],
+        ReplayGameMode::Dropshot => &["shattershot_p"],
+        ReplayGameMode::Heatseeker => &["farm_night_p"],
+        ReplayGameMode::Snowday => &[
+            "eurostadium_snownight_p",
+            "park_snowy_p",
+            "stadium_winter_p",
+            "utopiastadium_snow_p",
+        ],
+    }
+}
+
+/// Whether `map` is one measured on train for `mode`: hoops and dropshot have their own maps only; the modes that
+/// share soccar's arena (soccar, heatseeker, snow day) also the soccar list.
+fn known_map(mode: ReplayGameMode, map: &str) -> bool {
+    let map = map.to_lowercase();
+    let own_arena = matches!(mode, ReplayGameMode::Hoops | ReplayGameMode::Dropshot);
+    mode_maps(mode).contains(&map.as_str()) || (!own_arena && KNOWN_MAPS.contains(&map.as_str()))
+}
+
+/// What makes a replay non-standard for the arena replicar simulates: an unknown map, a game
 /// mutator index other than -1, a ball gravity or speed scale other than 1.
 pub(super) fn nonstandard_notes(
+    mode: ReplayGameMode,
     map: Option<&str>,
     settings: &BTreeMap<String, Vec<String>>,
 ) -> Vec<String> {
     let mut notes = Vec::new();
     match map {
         None => notes.push("the replay header has no MapName".to_owned()),
-        Some(map) if !KNOWN_MAPS.contains(&map.to_lowercase().as_str()) => {
+        Some(map) if !known_map(mode, map) => {
             notes.push(format!(
                 "map {map} is not one of the maps measured on train"
             ));
@@ -919,7 +939,8 @@ mod tests {
         reports.events
     }
 
-    /// The game mode is the first one the game event replicates; a replay that never does is soccar.
+    /// The mode is the first mode-specific ball or game event archetype the replay announces; a replay with none is
+    /// soccar.
     #[test]
     fn a_mode_s_ball_and_game_event_archetypes_name_it() {
         for (class, mode) in [
@@ -975,18 +996,6 @@ mod tests {
         assert_eq!(tracker.game_mode, Some(ReplayGameMode::Snowday));
     }
 
-    #[test]
-    fn the_first_replicated_game_mode_is_the_replays() {
-        let mut tracker = Tracker::default();
-        assert_eq!(tracker.game_mode, None);
-        observe(&mut tracker, 2, GAME_MODE, Attribute::GameMode(1, 0));
-        observe(&mut tracker, 2, GAME_MODE, Attribute::GameMode(4, 0));
-        assert_eq!(tracker.game_mode, Some(ReplayGameMode::Hoops));
-        let mut tracker = Tracker::default();
-        observe(&mut tracker, 2, GAME_MODE, Attribute::GameMode(9, 3));
-        assert_eq!(tracker.game_mode, Some(ReplayGameMode::Other(9, 3)));
-    }
-
     /// Only an increase over a value already seen is a flip reset: the first value, a value re-sent
     /// unchanged, and a recycled actor id are not.
     #[test]
@@ -1037,6 +1046,26 @@ mod tests {
             SpawnPose::from_trajectory(&trajectory(Some(13), Some(90), Some(75)), FrameIndex(7));
         assert!(tilted.unwrap().rotation.is_none());
         assert!(SpawnPose::from_trajectory(&no_trajectory(), FrameIndex(7)).is_none());
+    }
+
+    /// A player actor is `Default__PRI_TA` or a mode's subclass of it; no other class measured (the 80 mode and 60
+    /// soccar train replays) has `Default__PRI_` in its name.
+    #[test]
+    fn every_pri_class_is_a_player_and_nothing_else_is() {
+        for class in ["TAGame.Default__PRI_TA", "TAGame.Default__PRI_Breakout_TA"] {
+            assert!(matches!(classify(class), ActorKind::Player), "{class}");
+        }
+        for class in [
+            "Archetypes.Car.Car_Default",
+            "Archetypes.Teams.Team0",
+            "Archetypes.GameEvent.GameEvent_Breakout",
+            "TAGame.Default__RumblePickups_TA",
+            "TAGame.Default__ViralItemActor_TA",
+            "TAGame.Default__CameraSettingsActor_TA",
+            "ProjectX.Default__NetModeReplicator_X",
+        ] {
+            assert!(!matches!(classify(class), ActorKind::Player), "{class}");
+        }
     }
 
     /// A car taking over a player another car life had is a replacement (late when linked after its
@@ -1099,17 +1128,45 @@ mod tests {
             BALL_GRAVITY_SCALE.to_owned(),
             vec!["1".to_owned(), "0.5".to_owned()],
         );
-        let notes = nonstandard_notes(Some("Stadium_P"), &settings);
+        let notes = nonstandard_notes(ReplayGameMode::Soccar, Some("Stadium_P"), &settings);
         assert_eq!(notes.len(), 1, "{notes:?}");
         assert!(notes[0].contains("BallGravityScale = 0.5"));
         assert!(
-            nonstandard_notes(Some("SomeNewMap_P"), &BTreeMap::new())[0].contains("SomeNewMap_P")
+            nonstandard_notes(
+                ReplayGameMode::Soccar,
+                Some("SomeNewMap_P"),
+                &BTreeMap::new()
+            )[0]
+            .contains("SomeNewMap_P")
         );
-        assert!(nonstandard_notes(Some("CS_P"), &BTreeMap::new()).is_empty());
+        assert!(
+            nonstandard_notes(ReplayGameMode::Soccar, Some("CS_P"), &BTreeMap::new()).is_empty()
+        );
         let mutated = BTreeMap::from([(MUTATOR_INDEX.to_owned(), vec!["3".to_owned()])]);
-        assert_eq!(nonstandard_notes(Some("Stadium_P"), &mutated).len(), 1); // A jump mutator: the attribute is sent only when it is on.
+        assert_eq!(
+            nonstandard_notes(ReplayGameMode::Soccar, Some("Stadium_P"), &mutated).len(),
+            1
+        ); // A jump mutator: the attribute is sent only when it is on.
         let jumps = BTreeMap::from([(MAX_NUM_JUMPS.to_owned(), vec!["3".to_owned()])]);
-        assert_eq!(nonstandard_notes(Some("Stadium_P"), &jumps).len(), 1);
+        assert_eq!(
+            nonstandard_notes(ReplayGameMode::Soccar, Some("Stadium_P"), &jumps).len(),
+            1
+        );
+    }
+
+    /// A mode's own maps are known for that mode only; heatseeker and snow day also know soccar's.
+    #[test]
+    fn a_mode_s_maps_are_known_for_that_mode() {
+        let none = BTreeMap::new();
+        let known = |mode, map| nonstandard_notes(mode, Some(map), &none).is_empty();
+        assert!(known(ReplayGameMode::Hoops, "HoopsStadium_P"));
+        assert!(known(ReplayGameMode::Dropshot, "ShatterShot_P"));
+        assert!(known(ReplayGameMode::Snowday, "Stadium_Winter_P"));
+        assert!(known(ReplayGameMode::Heatseeker, "Farm_Night_P"));
+        assert!(known(ReplayGameMode::Heatseeker, "EuroStadium_Night_P"));
+        assert!(!known(ReplayGameMode::Soccar, "HoopsStadium_P"));
+        assert!(!known(ReplayGameMode::Hoops, "Stadium_P"));
+        assert!(!known(ReplayGameMode::Soccar, "Farm_Night_P"));
     }
 
     /// A report of the same victim 1.7 s later is a repeat, 4.4 s later a new demolition; another victim

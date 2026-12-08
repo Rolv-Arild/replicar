@@ -36,7 +36,7 @@ fn main() -> ExitCode {
             }
         };
         let frames = &network.frames;
-        let scoreboard = reconstruct(frames);
+        let scoreboard = reconstruct(frames, replicar::mode::arena_mode(network.header.game_mode));
         for (index, segment) in segments(frames, &scoreboard).iter().enumerate() {
             *kinds.entry(segment.end.name()).or_default() += 1;
             let after = frames

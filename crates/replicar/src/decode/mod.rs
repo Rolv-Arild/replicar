@@ -90,8 +90,11 @@ pub fn decode(replay: &Replay) -> Result<NetworkReplay, Error> {
                 }
                 _ => None,
             });
-    diagnostics.nonstandard_notes =
-        tracker::nonstandard_notes(diagnostics.map_name.as_deref(), &diagnostics.game_settings);
+    diagnostics.nonstandard_notes = tracker::nonstandard_notes(
+        game_mode,
+        diagnostics.map_name.as_deref(),
+        &diagnostics.game_settings,
+    );
     Ok(NetworkReplay {
         header: ReplayHeader {
             game_type: replay.game_type.clone(),
