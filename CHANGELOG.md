@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- RocketSim 0.4.1 (any compatible release from 0.4.1; replicar 2.4.0 already resolves it on a fresh install). Replay results are neutral, the states slightly closer to the game's server where measured, boost amounts closer; conversion about 11% slower. The header's pad table has the four diagonal small pads at y = +-2302, RocketSim's correction to the game's value (earlier files and RLBot's field info have +-2300): a reader that matches pads against a fixed table needs a tolerance of a few UU.
+
 ## 2.4.0 (2026-12-04)
 
 RocketSim 0.4 (any compatible release from 0.4.0; 0.3 releases are no longer accepted). Conversion output changes. Rust users: `replicar` re-exports `rocketsim`, and `replicar::restore` and the conversion callback hand out RocketSim 0.4 types; put a restored car into an arena with `Arena::seed_car_state` (0.3's `set_car_state_full`).

@@ -3083,3 +3083,21 @@ The daily check moved `master`'s lock to RocketSim 0.3.6 and 0.3.7 (boxcars 0.13
 - Deterministic. The workspace tests (v1's unit tests among them, 132), clippy and the format check pass on 0.4.0. Conversion of the 60 train replays at 16 jobs, alternating with A over three rounds (`target/gt/rs04-ab-time.sh`): 57.6 / 56.7 / 56.5 s (A) against 59.4 / 60.4 / 60.4 s (B), **3-7% slower** in every round; peak memory unchanged. New evaluator references `target/ref-v2-rs040/` (AGENTS.md).
 
 Adopted by the version policy (the newest release is assumed best): the physics is measurably closer to the game where the inputs are known, the replay results are neutral, and the jump-flag change helps the host recording and costs the client one. Leads: the client's jump flag (whether replicar's client jump presses, which the reset now clears when the car stays on the ground, should move), and `restore.rs`'s serde route for the world-contact normal, which `set_world_contact_normal` can replace. `replicar` re-exports `rocketsim`, so the bump reaches Rust users only with a replicar release (as 0.3 did with 2.1.0).
+
+## RocketSim 0.4.1 (2026-12-08)
+
+**Protocol.** A = RocketSim 0.4.0 (`9f56475`, the adopted references `target/ref-v2-rs040/` and the reproductions in `target/gt/rs04-notes/r40/`), B = 0.4.1 (`rocketsim-0.4.1` `4785b9c`: the requirement and lock only; the API change is additive). Same code; B built from `git archive` with its own target dir (`target/gt/r41-*`), its gate `target/gt/r41-gate/` (`target/gate.sh ... std`), the reproductions `target/gt/rs041-notes.sh`, alternating timing `target/gt/rs041-ab-time.sh`.
+
+**What 0.4.1 changes** (ROCKETSIM_NOTES 16): contacts in replay order (pair, manifold and broadphase order; plane, mesh and edge contact points and normals; car prediction and wheel speed), boost pads (a due pad awarded before the car update, the pickup step counted toward the cooldown, the diagonal small pads at |y| = 2302 instead of 2300) and the sleeping ball's floor response.
+
+**Results against 0.4.0.**
+- *Evaluator*: 94% of the per-replay p90 rows identical (train default 2,248 of 2,400); pooled rows in the last digit and slightly better (train one-step velocity p50 / p90 0.930 / 31.932 -> 0.921 / 31.926 UU/s, validation p90 32.886 -> 32.881; position and rotation unchanged); masked rows by game size within 0.01 UU and 0.1 UU/s. Beyond 2% across the eight reports: 30 rows better, 17 worse; the largest regression is one train 3v3 replay's masked ball position (`001a64b5`, aligned, p90 +11% to +30% at 1-4 frames), the largest gains in validation aligned (10 better, 1 worse).
+- *Checks*: flips and takeoffs within 2 events; the true-input scores in the last digit.
+- *Server truth* (LAN game 1, `target/gt/truth_cmp.py`): host car rows exact 93.4 -> 93.5%, client 57.2 -> 57.9% (position p90 16.30 -> 16.29 UU); `rlbot_reconstruction` boost error p99 host 1.72 -> 1.28 (game 1) and 1.26 -> 1.20 (game 2), the flag rows within a few rows.
+- *ROCKETSIM_NOTES reproductions*: `rlbot_onestep` in the last digit; the contact model, the hit probe and the flip profile identical; `diagnose_contacts` sim-hit velocity error p90 373.7 -> 378.1 UU/s; `error_budget` in the last digit.
+- *Time* (60 train replays, 16 jobs, alternating): 0.4.0 46.5 / 44.9 / 45.1 s, 0.4.1 49.7 / 49.9 / 51.9 s: 7-15% slower (gyre measured +14% converter CPU).
+- Deterministic; the workspace tests, clippy and the format check pass.
+
+**The pad table.** A file's header lists the pads from RocketSim, so files from 0.4.1 have the four diagonal small pads at y = +-2302 (earlier files and RLBot's field info: +-2300); gyre's reader, which compared with a fixed table, rejected them. RocketSim moved them to the game's value, so the header follows; readers should match pads with a tolerance (RLGym's table also differs, 3310 against 3308; the bridges match within 10 UU).
+
+**Decision.** Adopted by the version policy (the newest is assumed best): replay results neutral, closer to the server truth on both recordings and in boost, about 11% slower. New references `target/ref-v2-rs041/`. Published 2.4.0 already resolves 0.4.1 on a fresh install, so this needs no release; the next one should note the pads.
