@@ -473,6 +473,9 @@ struct Simulator<'a, 'i> {
     first_time: f32,
     previous_tick: u64,
     previous_in_play: bool,
+    /// How many times play has started (a segment's first frame in play): every start after the first takes a
+    /// tick across the pause (`tick_across_pause`).
+    play_starts: u32,
     ball_initialized: bool,
 }
 
@@ -530,6 +533,7 @@ pub fn simulate(
         first_time: network.frames.first().map_or(0.0, |frame| frame.time),
         previous_tick: 0,
         previous_in_play: false,
+        play_starts: 0,
         ball_initialized: false,
     };
     for frame in &network.frames {
@@ -572,6 +576,12 @@ impl<'a> Simulator<'a, '_> {
                 .as_ref()
                 .is_some_and(|s| s.value == GameState::Countdown);
         let mut simulated = in_play && self.previous_in_play && gap > 0 && gap <= MAX_GAP_TICKS;
+        if active && !self.previous_in_play {
+            if self.play_starts > 0 {
+                self.tick_across_pause();
+            }
+            self.play_starts += 1;
+        }
         self.previous_tick = replay_tick;
         self.previous_in_play = active;
         let current = frame.current_cars();
@@ -708,6 +718,40 @@ impl<'a> Simulator<'a, '_> {
             events.retain(|e| !matches!(e.event, ArenaEvent::CarPickupBoost(_)));
         }
         Ok(self.output(frame, ctx, replay_tick, events, applied_ticks))
+    }
+
+    /// Takes one RocketSim tick across the pause before a play segment, so that every row of the file has its
+    /// own sim tick: nothing is simulated between two segments, and the first row of the next (the kickoff's
+    /// release row) would share the previous segment's last tick. Only the arena's tick count moves: the
+    /// bodies take the step with neutral controls and get their states back (cars through the same seeding as
+    /// an update, the ball with its activation), the pads keep their state, and the step's events are dropped.
+    fn tick_across_pause(&mut self) {
+        let slots = self.players.len();
+        let cars: Vec<_> = (0..slots)
+            .map(|slot| {
+                (
+                    *self.arena.get_car_state(slot),
+                    *self.arena.get_car_controls(slot),
+                )
+            })
+            .collect();
+        let ball = *self.arena.get_ball_state();
+        let pads: Vec<_> = (0..self.arena.num_boost_pads())
+            .map(|index| self.arena.get_boost_pad_state(index))
+            .collect();
+        for slot in 0..slots {
+            self.arena.set_car_controls(slot, CarControls::default());
+        }
+        self.arena.step_tick();
+        for (slot, (state, controls)) in cars.into_iter().enumerate() {
+            self.arena.seed_car_state(slot, state);
+            self.arena.refresh_car_sticky_gate(slot);
+            self.arena.set_car_controls(slot, controls);
+        }
+        self.arena.set_ball_state(ball);
+        for (index, state) in pads.into_iter().enumerate() {
+            self.arena.set_boost_pad_state(index, state);
+        }
     }
 
     /// Puts every car of a kickoff at rest on its spawn (the pose of its countdown updates, at RocketSim's rest

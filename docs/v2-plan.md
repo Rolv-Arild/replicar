@@ -456,7 +456,7 @@ does not ship: story 9.2 adds a test that checks the file schema against it. The
 - **One word per concept.** v1 used "packet", "packet lag", "fresh" and "update age" for one idea; v2 uses
   *update*, *update tick*, *updated* and *ticks/seconds since update*.
 - **Ticks say what they count.** `replay_tick` is the replay's whole timeline; `sim_tick` is RocketSim's
-  arena count, which stops at pauses.
+  arena count, which takes one tick across each pause (and nothing else happens in it).
 - **The player is the index.** Per-car arrays are indexed by player, since a player's car changes over a match
   (v1: "car slot").
 - **Default names go to the preferred meaning.** `ball_contacts` are found from the ball's motion (the best touch

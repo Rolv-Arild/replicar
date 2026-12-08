@@ -13,8 +13,8 @@ them (glossary, "Tick row"). `--tick-step N` keeps the ticks whose `sim_tick` is
 keeps only the frame rows. A kickoff's segment starts at the cars' release, not at its first frame: its first row is
 the tick before the cars move, each car at rest on its spawn with the controls it starts with (clock phase
 `kickoff`; kept with `--tick-step` too, but not with `--rows frames`; glossary, "Kickoff release"). `--all-frames`
-adds the frames outside play, with a null `segment` (they have no ticks; the last countdown frame shares its
-`sim_tick` with the release row).
+adds the frames outside play, with a null `segment` (they have no ticks, so they repeat the `sim_tick` of the last
+tick before them, the previous segment's last row).
 Rows are in tick order; `frame` is the replay frame a row belongs to (a tick row: the frame that ends its interval),
 so gaps show where pauses were left out. The header's `rows` and `tick_step` say which. A record (event, stat event,
 ball contact, boost pickup) and an update flag of a row left out pass to the next written row of its segment.
@@ -37,7 +37,7 @@ are dictionary-encoded strings.
 | `segment` | uint32 | the play segment, 0.. (null outside play) |
 | `replay_time` | float32, s | the frame's time as the replay stores it (a tick row: its frame's, less the ticks to it) |
 | `replay_tick` | uint32, tick | replay time on the 120 Hz scale from the first frame |
-| `sim_tick` | uint64, tick | RocketSim's tick count; advances only while play is simulated |
+| `sim_tick` | uint64, tick | RocketSim's tick count: one tick per simulated tick and one across each pause between segments; unique and increasing over the rows of a file's segments |
 
 ### `state` (default)
 
