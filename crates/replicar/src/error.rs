@@ -15,7 +15,9 @@ pub enum Error {
     #[error("{0}")]
     Meshes(String),
 
-    #[error("replicar simulates soccar; this replay is {0}")]
+    #[error(
+        "replicar simulates soccar; this replay is {0} (set `experimental_modes`, the hidden flag --experimental-modes, to simulate other modes: they are not measured)"
+    )]
     UnsupportedMode(String),
 
     #[error("the file could not be read: {0}")]

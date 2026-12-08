@@ -12,7 +12,7 @@ mod roof_press;
 use std::collections::HashMap;
 
 use glam::Vec3A;
-use rocketsim::{Arena, ArenaConfig, BoostPadConfig, CarControls, CarState, GameMode, Team};
+use rocketsim::{Arena, BoostPadConfig, CarControls, CarState, GameMode, Team};
 
 pub(super) use dodge_start::fit_dodge_start;
 pub(super) use flip_cancel::fit_flip_cancel;
@@ -124,8 +124,8 @@ pub(super) fn vec3(value: [f32; 3]) -> Vec3A {
 /// A scratch arena for the fits: one car with the given hitbox and no reachable boost pad. The arenas are
 /// reused for the whole replay, so a pad one fit picked up would stay on cooldown into later fits; RocketSim
 /// needs at least one pad, so the only one lies far below the floor.
-fn scratch_arena(seed: u64, hitbox: Hitbox) -> Arena {
-    let mut config = ArenaConfig::new(GameMode::Soccar);
+fn scratch_arena(seed: u64, mode: GameMode, hitbox: Hitbox) -> Arena {
+    let mut config = crate::mode::arena_config(mode);
     config.rng_seed = Some(seed);
     config.custom_boost_pads = Some(vec![BoostPadConfig {
         pos: Vec3A::new(0.0, 0.0, -10_000.0),
@@ -155,31 +155,33 @@ pub(super) fn seed_car(scratch: &mut Arena, mut state: CarState, source_tick: u6
 /// each arena's tick count and ball carry over from one fit to the next, so the two kinds stay apart.
 pub(super) struct ScratchArenas {
     seed: u64,
+    mode: GameMode,
     ground: HashMap<Hitbox, Arena>,
     flip: HashMap<Hitbox, Arena>,
 }
 
 impl ScratchArenas {
-    pub(super) fn new(seed: u64) -> Self {
+    pub(super) fn new(seed: u64, mode: GameMode) -> Self {
         Self {
             seed,
+            mode,
             ground: HashMap::new(),
             flip: HashMap::new(),
         }
     }
 
     pub(super) fn ground(&mut self, hitbox: Hitbox) -> &mut Arena {
-        let seed = self.seed;
+        let (seed, mode) = (self.seed, self.mode);
         self.ground
             .entry(hitbox)
-            .or_insert_with(|| scratch_arena(seed, hitbox))
+            .or_insert_with(|| scratch_arena(seed, mode, hitbox))
     }
 
     pub(super) fn flip(&mut self, hitbox: Hitbox) -> &mut Arena {
-        let seed = self.seed;
+        let (seed, mode) = (self.seed, self.mode);
         self.flip
             .entry(hitbox)
-            .or_insert_with(|| scratch_arena(seed, hitbox))
+            .or_insert_with(|| scratch_arena(seed, mode, hitbox))
     }
 }
 

@@ -52,6 +52,10 @@ fn one() -> u32 {
     1
 }
 
+fn soccar() -> String {
+    "soccar".to_owned()
+}
+
 /// The header.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Header {
@@ -64,6 +68,10 @@ pub struct Header {
     /// libraries differ in the last bit, so only the same platform resimulates them exactly. Empty when unknown.
     #[serde(default)]
     pub platform: String,
+    /// The game mode of the replay (`ReplayGameMode::name`): `soccar`, `hoops`, `heatseeker`, `snowday`,
+    /// `dropshot` or `other_<major>_<minor>`. A file written before the field is soccar.
+    #[serde(default = "soccar")]
+    pub game_mode: String,
     /// The column groups written, the state's precision, and whether frames outside play are included.
     pub groups: Vec<String>,
     pub precision: String,

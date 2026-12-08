@@ -182,7 +182,10 @@ impl<'a> FittedInference<'a> {
             ticks,
             options,
             withheld,
-            scratch: ScratchArenas::new(options.seed),
+            scratch: ScratchArenas::new(
+                options.seed,
+                crate::mode::arena_mode(network.header.game_mode),
+            ),
             flip_cancels: HashMap::new(),
             last_cancel: HashMap::new(),
             shifts: HashMap::new(),

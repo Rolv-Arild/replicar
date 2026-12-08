@@ -8,6 +8,7 @@ use replicar_format::WriteOptions;
 
 pub(crate) fn convert_folder(
     meshes: &replicar::Meshes,
+    config: &replicar::Config,
     input: &Path,
     output: &Path,
     options: &WriteOptions,
@@ -18,7 +19,7 @@ pub(crate) fn convert_folder(
     std::fs::create_dir_all(output).map_err(|e| e.to_string())?;
     let rows = convert_jobs(
         meshes,
-        &replicar::Config::default(),
+        config,
         &jobs,
         options,
         threads,

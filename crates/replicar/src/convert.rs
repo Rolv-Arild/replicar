@@ -186,6 +186,12 @@ impl<'m> Converter<'m> {
     ) -> Result<Conversion, Error> {
         let network = Arc::new(network);
         let config = &self.config;
+        // Refuse a mode that cannot be simulated before the update ticks and the fits spend time on it.
+        crate::mode::check(
+            network.header.game_mode,
+            self.meshes,
+            config.simulation.experimental_modes,
+        )?;
         let withheld = Withheld(config.simulation.withheld.as_deref());
         let mut alignment = None;
         let mut ticks = config.update_ticks.then(|| {
@@ -412,7 +418,14 @@ impl<'a> Rows<'a> {
             network,
             annotator: Annotator::new(
                 ticks
-                    .map(|t| ball_intervals(&network.frames, t, withheld))
+                    .map(|t| {
+                        ball_intervals(
+                            &network.frames,
+                            t,
+                            withheld,
+                            crate::mode::arena_mode(network.header.game_mode),
+                        )
+                    })
                     .unwrap_or_default(),
             ),
             segment_frames: segment_frames(&network.frames, &segments),
@@ -1070,6 +1083,7 @@ fn header(
         replicar_version: env!("CARGO_PKG_VERSION").to_owned(),
         rocketsim_version: crate::ROCKETSIM_VERSION.to_owned(),
         platform: platform(),
+        game_mode: network.header.game_mode.name(),
         groups: Vec::new(),
         precision: "float32".to_owned(),
         all_frames: false,

@@ -77,6 +77,11 @@ pub(super) const PAD_PICKUP: &str = "TAGame.VehiclePickup_TA:NewReplicatedPickup
 pub(super) const TEAM_SCORE: &str = "Engine.TeamInfo:Score";
 pub(super) const SECONDS_REMAINING: &str = "TAGame.GameEvent_Soccar_TA:SecondsRemaining";
 pub(super) const OVERTIME: &str = "TAGame.GameEvent_Soccar_TA:bOverTime";
+/// The game event's replicated game mode, `Attribute::GameMode(major, minor)`. No replay measured sends it: none of
+/// 70 (20 train replays of each of hoops, dropshot, heatseeker and snow day, and 10 of soccar) names the attribute in
+/// its object table. The mode is read from the ball and game event archetypes (`tracker::mode_of_class`); this is
+/// the fallback if a replay ever sends it, with VirxEC's unverified mapping.
+pub(super) const GAME_MODE: &str = "TAGame.GameEvent_TA:GameMode";
 pub(super) const GAME_STATE: &str = "TAGame.GameEvent_TA:ReplicatedStateName";
 pub(super) const SCORED_ON_TEAM: &str = "TAGame.GameEvent_Soccar_TA:ReplicatedScoredOnTeam";
 

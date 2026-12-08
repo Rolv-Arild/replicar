@@ -18,6 +18,7 @@ pub mod hitbox;
 mod holds;
 pub mod infer;
 mod meshes;
+pub mod mode;
 mod network_columns;
 mod resimulate;
 pub mod restore;

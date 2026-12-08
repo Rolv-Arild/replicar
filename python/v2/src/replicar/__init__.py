@@ -210,6 +210,7 @@ def read(path: str | Path, columns: list[str] | None = None, replay: str | Path 
     if b"replicar" not in metadata:
         raise ValueError(f"{path} has no replicar header: not a replicar file")
     header = json.loads(metadata[b"replicar"])
+    header.setdefault("game_mode", "soccar")  # a file written before the field is soccar
     if header.get("format_version", 0) > FORMAT_VERSION:
         raise ValueError(
             f"{path} is format version {header['format_version']}; this reader reads {FORMAT_VERSION} and earlier"

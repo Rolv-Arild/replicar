@@ -48,6 +48,7 @@ pub(crate) fn replay(frames: Vec<NetworkFrame>) -> NetworkReplay {
     NetworkReplay {
         header: ReplayHeader {
             game_type: "TAGame.Replay_Soccar_TA".to_owned(),
+            game_mode: replicar_format::ReplayGameMode::Soccar,
             levels: Vec::new(),
             final_scores: [None, None],
             counted_stats: Vec::new(),

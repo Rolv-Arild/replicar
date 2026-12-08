@@ -5,7 +5,7 @@
 
 use glam::{Mat3A, Vec3A};
 use replicar_format::FrameIndex;
-use rocketsim::{Arena, ArenaConfig, BallState, GameMode};
+use rocketsim::{Arena, BallState, GameMode};
 
 use crate::decode::{GameState, NetworkBody, NetworkFrame};
 use crate::update_ticks::{UpdateTicks, Withheld, quaternion};
@@ -54,14 +54,15 @@ fn ball_state(body: &NetworkBody, frame: usize) -> Option<BallState> {
 
 /// Rolls the ball alone between every two consecutive ball updates (at most three frames apart, all frames in
 /// play, neither withheld) and reports how far the second update is from the rollout. Offline: uses the
-/// second update. RocketSim's meshes must be loaded.
+/// second update. RocketSim's meshes (of `mode`) must be loaded.
 #[must_use]
 pub fn ball_intervals(
     frames: &[NetworkFrame],
     ticks: &UpdateTicks,
     withheld: Withheld,
+    mode: GameMode,
 ) -> Vec<BallInterval> {
-    let mut arena = Arena::new_with_config(ArenaConfig::new(GameMode::Soccar));
+    let mut arena = Arena::new_with_config(crate::mode::arena_config(mode));
     let first_time = f64::from(frames.first().map_or(0.0, |f| f.time));
     let timeline =
         |frame: usize| ((f64::from(frames[frame].time) - first_time) * 120.0).round() as i64;

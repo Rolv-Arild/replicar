@@ -301,6 +301,8 @@ impl NetworkFrame {
 pub struct ReplayHeader {
     /// `TAGame.Replay_Soccar_TA` for soccar.
     pub game_type: String,
+    /// The game mode the game event replicated; soccar when the replay names none.
+    pub game_mode: replicar_format::ReplayGameMode,
     pub levels: Vec<String>,
     /// Blue, orange.
     pub final_scores: [Option<i32>; 2],

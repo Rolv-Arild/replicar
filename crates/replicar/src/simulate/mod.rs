@@ -11,7 +11,7 @@ mod updates;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use replicar_format::{AirControlSource, FrameIndex, GroundControlSource, PlayerIndex};
-use rocketsim::{Arena, ArenaConfig, ArenaEvent, ArenaState, CarControls, DemoMode, GameMode};
+use rocketsim::{Arena, ArenaEvent, ArenaState, CarControls, DemoMode};
 
 pub use players::SimPlayer;
 pub(crate) use updates::{dodge_torque, limit_length, network_controls};
@@ -67,6 +67,10 @@ pub struct SimulationOptions {
     /// reads the update the interval ends at).
     #[serde(default = "enabled")]
     pub air_boost_timing: bool,
+    /// Simulate a replay of a game mode other than soccar. The modes are not measured: no replay of them had been
+    /// converted when the option was added. Left out of the file's configuration when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub experimental_modes: bool,
 }
 
 fn enabled() -> bool {
@@ -82,6 +86,7 @@ impl Default for SimulationOptions {
             simulated_demolitions: false,
             withheld: None,
             air_boost_timing: true,
+            experimental_modes: false,
         }
     }
 }
@@ -508,14 +513,12 @@ pub fn simulate(
     network: &NetworkReplay,
     ticks: Option<&UpdateTicks>,
     inference: &mut dyn Inference,
-    _meshes: &Meshes,
+    meshes: &Meshes,
     options: SimulationOptions,
     mut on_frame: impl FnMut(SimulatedFrame),
 ) -> Result<Simulation, Error> {
-    if network.header.game_type != "TAGame.Replay_Soccar_TA" {
-        return Err(Error::UnsupportedMode(network.header.game_type.clone()));
-    }
-    let mut config = ArenaConfig::new(GameMode::Soccar);
+    let mode = crate::mode::check(network.header.game_mode, meshes, options.experimental_modes)?;
+    let mut config = crate::mode::arena_config(mode);
     config.rng_seed = Some(options.seed);
     if !options.simulated_demolitions {
         // The replay reports every demolition; RocketSim's own rule reproduced 83% of them and invented as many

@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use boxcars::{Attribute, RigidBody, Trajectory, Vector3f};
-use replicar_format::{FrameIndex, Team};
+use replicar_format::{FrameIndex, ReplayGameMode, Team};
 
 use super::attributes::*;
 use super::network::*;
@@ -81,6 +81,9 @@ pub(super) struct Tracker {
     seconds_remaining: Option<NetworkValue<i32>>,
     overtime: Option<NetworkValue<bool>>,
     game_state: Option<NetworkValue<GameState>>,
+    /// The game mode the replay's ball and game event archetypes announce (`mode_of_class`), else the one the
+    /// game event replicated (the first one seen); `None`: neither, a soccar replay.
+    pub(super) game_mode: Option<ReplayGameMode>,
     /// Teams already reported scored on in the current goal pause: the replay sometimes sends the report
     /// again 100-150 ticks later, and two goals in one pause cannot happen.
     scored_on_this_pause: Vec<Team>,
@@ -94,6 +97,30 @@ pub(super) struct Tracker {
     player_owner: HashMap<ActorId, CarLife>,
     last_player_keys: HashMap<ActorId, PlayerKey>,
     pub(super) diagnostics: DecodeDiagnostics,
+}
+
+/// The game mode an actor class announces: the ball's archetype (`Ball_BasketBall` hoops, `Ball_Breakout`
+/// dropshot, `Ball_God` heatseeker, `Ball_Puck` snow day) or the game event's (`GameEvent_Basketball`,
+/// `GameEvent_Breakout`, `GameInfo_GodBall`, `GameEvent_Hockey` / `Gameinfo_Hockey`). Soccar's (`Ball_Default`,
+/// `GameEvent_Soccar`) announces none: it is the default. Measured on 20 train replays of each of the four modes
+/// and 10 of soccar: every replay announces the ball and the game event in frame 0, and the two always agree.
+fn mode_of_class(class: &str) -> Option<ReplayGameMode> {
+    let class = class.to_ascii_lowercase();
+    let named = |parts: &[&str]| parts.iter().any(|part| class.contains(part));
+    if class.ends_with("ball_basketball") || named(&["gameevent_basketball", "gameinfo_basketball"])
+    {
+        Some(ReplayGameMode::Hoops)
+    } else if class.ends_with("ball_breakout")
+        || named(&["gameevent_breakout", "gameinfo_breakout"])
+    {
+        Some(ReplayGameMode::Dropshot)
+    } else if class.ends_with("ball_god") || named(&["gameevent_godball", "gameinfo_godball"]) {
+        Some(ReplayGameMode::Heatseeker)
+    } else if class.ends_with("ball_puck") || named(&["gameevent_hockey", "gameinfo_hockey"]) {
+        Some(ReplayGameMode::Snowday)
+    } else {
+        None
+    }
 }
 
 fn classify(class: &str) -> ActorKind {
@@ -239,6 +266,9 @@ impl Tracker {
         frame: FrameIndex,
         trajectory: &Trajectory,
     ) {
+        if self.game_mode.is_none() {
+            self.game_mode = mode_of_class(class);
+        }
         if let Some(existing) = self.actors.get(&id) {
             if existing.class == class {
                 self.diagnostics.repeated_actor_announcements += 1;
@@ -458,6 +488,13 @@ impl Tracker {
             OVERTIME => {
                 if let Attribute::Boolean(overtime) = attribute {
                     self.overtime = Some(NetworkValue::replay(*overtime, frame));
+                }
+            }
+            GAME_MODE => {
+                if let Attribute::GameMode(major, minor) = attribute
+                    && self.game_mode.is_none()
+                {
+                    self.game_mode = Some(ReplayGameMode::from_numbers(*major, *minor));
                 }
             }
             GAME_STATE => {
@@ -880,6 +917,74 @@ mod tests {
             &mut reports,
         );
         reports.events
+    }
+
+    /// The game mode is the first one the game event replicates; a replay that never does is soccar.
+    #[test]
+    fn a_mode_s_ball_and_game_event_archetypes_name_it() {
+        for (class, mode) in [
+            (
+                "Archetypes.Ball.Ball_BasketBall",
+                Some(ReplayGameMode::Hoops),
+            ),
+            (
+                "Archetypes.GameEvent.GameEvent_Basketball",
+                Some(ReplayGameMode::Hoops),
+            ),
+            (
+                "Archetypes.Ball.Ball_Breakout",
+                Some(ReplayGameMode::Dropshot),
+            ),
+            (
+                "Archetypes.GameEvent.GameEvent_Breakout",
+                Some(ReplayGameMode::Dropshot),
+            ),
+            ("Archetypes.Ball.Ball_God", Some(ReplayGameMode::Heatseeker)),
+            (
+                "GameInfo_GodBall.GameInfo.GameInfo_GodBall:Archetype",
+                Some(ReplayGameMode::Heatseeker),
+            ),
+            ("Archetypes.Ball.Ball_Puck", Some(ReplayGameMode::Snowday)),
+            (
+                "Archetypes.GameEvent.GameEvent_Hockey",
+                Some(ReplayGameMode::Snowday),
+            ),
+            (
+                "Gameinfo_Hockey.GameInfo.Gameinfo_Hockey:Archetype",
+                Some(ReplayGameMode::Snowday),
+            ),
+            ("Archetypes.Ball.Ball_Default", None),
+            ("Archetypes.GameEvent.GameEvent_Soccar", None),
+            ("Archetypes.Car.Car_Default", None),
+        ] {
+            assert_eq!(mode_of_class(class), mode, "{class}");
+        }
+        let mut tracker = Tracker::default();
+        tracker.announce(
+            ActorId(1),
+            "Archetypes.Ball.Ball_Puck",
+            FrameIndex(0),
+            &no_trajectory(),
+        );
+        tracker.announce(
+            ActorId(2),
+            "Archetypes.Ball.Ball_God",
+            FrameIndex(0),
+            &no_trajectory(),
+        );
+        assert_eq!(tracker.game_mode, Some(ReplayGameMode::Snowday));
+    }
+
+    #[test]
+    fn the_first_replicated_game_mode_is_the_replays() {
+        let mut tracker = Tracker::default();
+        assert_eq!(tracker.game_mode, None);
+        observe(&mut tracker, 2, GAME_MODE, Attribute::GameMode(1, 0));
+        observe(&mut tracker, 2, GAME_MODE, Attribute::GameMode(4, 0));
+        assert_eq!(tracker.game_mode, Some(ReplayGameMode::Hoops));
+        let mut tracker = Tracker::default();
+        observe(&mut tracker, 2, GAME_MODE, Attribute::GameMode(9, 3));
+        assert_eq!(tracker.game_mode, Some(ReplayGameMode::Other(9, 3)));
     }
 
     /// Only an increase over a value already seen is a flip reset: the first value, a value re-sent

@@ -332,7 +332,14 @@ fn simulate_rung(bytes: &[u8], rung: Rung) -> Result<Option<String>, Box<dyn Err
     let mut annotator = replicar::annotate::Annotator::new(
         ticks
             .as_ref()
-            .map(|ticks| replicar::annotate::ball_intervals(&network.frames, ticks, withheld))
+            .map(|ticks| {
+                replicar::annotate::ball_intervals(
+                    &network.frames,
+                    ticks,
+                    withheld,
+                    replicar::mode::arena_mode(network.header.game_mode),
+                )
+            })
             .unwrap_or_default(),
     );
     let scoreboard = replicar::annotate::scoreboard::reconstruct(&network.frames);

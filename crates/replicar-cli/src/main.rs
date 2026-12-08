@@ -50,6 +50,10 @@ enum Command {
         /// Leave replays whose output file exists (folder input; resumes an interrupted run).
         #[arg(long)]
         skip_existing: bool,
+        /// Simulate replays of the game modes other than soccar (hoops, snowday, heatseeker, dropshot). They are
+        /// not measured: no replay of them had been converted when this was added.
+        #[arg(long, hide = true)]
+        experimental_modes: bool,
         #[command(flatten)]
         meshes: MeshArgs,
     },
@@ -124,7 +128,7 @@ struct FileArgs {
 
 #[derive(Args, Clone)]
 struct MeshArgs {
-    /// RocketSim's collision meshes (a folder with `soccar/*.cmf`); else $REPLICAR_MESHES, else
+    /// RocketSim's collision meshes (a folder with `soccar/*.cmf`, and `hoops/` and `dropshot/` for those modes); else $REPLICAR_MESHES, else
     /// ./collision_meshes.
     #[arg(long)]
     meshes: Option<PathBuf>,
@@ -183,15 +187,25 @@ fn run(cli: Cli) -> Result<(), String> {
             file,
             jobs,
             skip_existing,
+            experimental_modes,
             meshes,
         } => {
             let options = file.options()?;
             let meshes = meshes.load()?;
+            let mut config = replicar::Config::default();
+            config.simulation.experimental_modes = experimental_modes;
             if input.is_dir() {
-                corpus::convert_folder(&meshes, &input, &output, &options, jobs, skip_existing)
+                corpus::convert_folder(
+                    &meshes,
+                    &config,
+                    &input,
+                    &output,
+                    &options,
+                    jobs,
+                    skip_existing,
+                )
             } else {
-                let converter = replicar::Converter::new(&meshes, replicar::Config::default())
-                    .with_rows(options.rows);
+                let converter = replicar::Converter::new(&meshes, config).with_rows(options.rows);
                 replicar::corpus::convert_file(&converter, &input, &output, &options)
                     .map(|_| ())
                     .map_err(|e| e.to_string())
@@ -254,6 +268,7 @@ fn inspect(path: &Path) -> Result<(), String> {
         players.dedup();
         println!("replay       {}", path.display());
         println!("game type    {}", network.header.game_type);
+        println!("game mode    {}", network.header.game_mode.name());
         println!("frames       {} ({duration:.1} s)", network.frames.len());
         println!("final score  {:?}", network.header.final_scores);
         println!("players      {}", players.join(", "));

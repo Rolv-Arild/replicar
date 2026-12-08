@@ -1287,6 +1287,11 @@ fn paths(root: &Path, final_assessment: bool) -> Result<Vec<(String, PathBuf)>, 
     let mut result = Vec::new();
     for size in ["1v1", "2v2", "3v3"] {
         replicar_v1::ensure_unsealed(&root.join(size), final_assessment)?;
+        // A split folder holds the sizes its mode was played in (hoops: 2v2 only), so a size without a folder is
+        // skipped.
+        if !root.join(size).is_dir() {
+            continue;
+        }
         for entry in fs::read_dir(root.join(size))? {
             let path = entry?.path();
             if path.extension().is_some_and(|ext| ext == "replay") {
@@ -1294,6 +1299,9 @@ fn paths(root: &Path, final_assessment: bool) -> Result<Vec<(String, PathBuf)>, 
                 result.push((size.to_owned(), path));
             }
         }
+    }
+    if result.is_empty() {
+        return Err(format!("no replays under {}/{{1v1,2v2,3v3}}", root.display()).into());
     }
     result.sort_by(|a, b| a.1.cmp(&b.1));
     Ok(result)

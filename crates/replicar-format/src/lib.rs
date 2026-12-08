@@ -23,7 +23,8 @@ pub use columns::{
     Columns, child_bool, child_f32, child_i32, child_str, child_u8, child_u16, child_u64,
 };
 pub use game::{
-    AirControlSource, CarStatus, ClockPhase, GroundControlSource, Period, SegmentEnd, StatKind,
+    AirControlSource, CarStatus, ClockPhase, GroundControlSource, Period, ReplayGameMode,
+    SegmentEnd, StatKind,
 };
 pub use identity::{PlayerIndex, Team};
 pub use read::{ReadError, read};

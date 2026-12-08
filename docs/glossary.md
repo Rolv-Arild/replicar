@@ -117,6 +117,15 @@ is 0, and `overtime_seconds` counts up.
 
 ## Bodies and identity
 
+**Game mode** (`game_mode` in the header: `soccar`, `hoops`, `heatseeker`, `snowday`, `dropshot`, or
+`other_<major>_<minor>`). The mode the replay was played in, read from the archetypes of its ball and game event
+(`Ball_BasketBall` and `GameEvent_Basketball` hoops, `Ball_Breakout` and `GameEvent_Breakout` dropshot,
+`Ball_God` and `GameInfo_GodBall` heatseeker, `Ball_Puck` and `GameEvent_Hockey` snow day; soccar's are
+`Ball_Default` and `GameEvent_Soccar`), which every replay announces in frame 0. The game event's replicated game
+mode (`TAGame.GameEvent_TA:GameMode`) is a fallback: no replay measured sends it. Only soccar is measured: the
+other modes convert only with `experimental_modes` (hidden CLI flag `--experimental-modes`). Heatseeker and snowday use soccar's collision
+meshes in RocketSim; hoops and dropshot have their own (`<meshes>/hoops/`, `<meshes>/dropshot/`).
+
 **Match.** The game the replay recorded. A *replay* is the file.
 
 **Player.** A participant with a car: a human or a bot. A player keeps one *player index* for the whole replay.

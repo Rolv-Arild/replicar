@@ -152,6 +152,7 @@ fn main() -> ExitCode {
             &network.frames,
             &ticks,
             withheld,
+            replicar::mode::arena_mode(network.header.game_mode),
         ));
         let start = Instant::now();
         let mut annotate = Duration::ZERO;

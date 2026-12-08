@@ -7,12 +7,12 @@
 //! before, `Arena::reset_car_transient_contacts` first drops the wheel state its own past left behind.
 
 use glam::{Mat3A, Quat, Vec3A};
+use replicar_format::ReplayGameMode;
 use replicar_format::header::Header;
 use replicar_format::read_states;
 use replicar_format::record::{Body, Car, Controls};
 use rocketsim::{
-    ArenaState, BallState, BoostPadConfig, BoostPadState, CarControls, CarInfo, CarState, GameMode,
-    PhysState,
+    ArenaState, BallState, BoostPadConfig, BoostPadState, CarControls, CarInfo, CarState, PhysState,
 };
 
 use crate::Error;
@@ -92,7 +92,10 @@ fn car_state(car: &Car) -> CarState {
 /// The state of one row: its sim tick, the ball, every player with a car (absent players are left out), and
 /// the pads of the header's layout.
 pub fn arena_state(header: &Header, row: &replicar_format::StateRow) -> Result<ArenaState, Error> {
-    let mut state = ArenaState::new_empty(GameMode::Soccar);
+    let mode = ReplayGameMode::from_name(&header.game_mode)
+        .and_then(crate::mode::rocketsim_mode)
+        .ok_or_else(|| invalid(format!("unknown game mode {}", header.game_mode)))?;
+    let mut state = ArenaState::new_empty(mode);
     state.tick_count = row.sim_tick;
     let mut ball = BallState::default();
     ball.phys = phys(&row.state.ball.body);

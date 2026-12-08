@@ -1077,6 +1077,7 @@ mod tests {
             replicar_version: "test".to_owned(),
             rocketsim_version: "test".to_owned(),
             platform: String::new(),
+            game_mode: "soccar".to_owned(),
             groups: Vec::new(),
             precision: "float32".to_owned(),
             all_frames: false,
@@ -1435,6 +1436,15 @@ mod tests {
         assert!(!got.jump_hold_broken);
         assert_eq!(got.bump_cooldown_victim, None);
         std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn a_header_without_a_game_mode_is_soccar() {
+        let mut value = serde_json::to_value(header()).unwrap();
+        assert_eq!(value["game_mode"], "soccar");
+        value.as_object_mut().unwrap().remove("game_mode");
+        let old: Header = serde_json::from_value(value).unwrap();
+        assert_eq!(old.game_mode, "soccar");
     }
 
     #[test]

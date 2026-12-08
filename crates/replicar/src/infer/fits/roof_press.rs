@@ -252,7 +252,7 @@ mod tests {
         }
         crate::Meshes::load(&meshes).expect("meshes");
         let hitbox = crate::hitbox::Hitbox::Octane;
-        let mut truth = scratch_arena(0, hitbox);
+        let mut truth = scratch_arena(0, rocketsim::GameMode::Soccar, hitbox);
         let state = roofed(&mut truth);
         assert!(
             on_its_roof(&state),
@@ -281,14 +281,14 @@ mod tests {
                 vel: end.phys.vel,
                 ang: end.phys.ang_vel,
             };
-            let mut scratch = scratch_arena(0, hitbox);
+            let mut scratch = scratch_arena(0, rocketsim::GameMode::Soccar, hitbox);
             assert_eq!(
                 best_press(&mut scratch, &ball, &state, now, &controls, span, &target),
                 Some(press)
             );
         }
         // No press: the resting car's own update.
-        let mut scratch = scratch_arena(0, hitbox);
+        let mut scratch = scratch_arena(0, rocketsim::GameMode::Soccar, hitbox);
         truth.set_ball_state(ball);
         seed_car(&mut truth, state, now);
         for _ in 0..10 {

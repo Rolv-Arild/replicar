@@ -78,6 +78,7 @@ pub fn decode(replay: &Replay) -> Result<NetworkReplay, Error> {
         }
         decoded.push(tracker.snapshot(index, frame.time, frame.delta, reports));
     }
+    let game_mode = tracker.game_mode.unwrap_or_default();
     let mut diagnostics = tracker.diagnostics;
     diagnostics.map_name =
         replay
@@ -94,6 +95,7 @@ pub fn decode(replay: &Replay) -> Result<NetworkReplay, Error> {
     Ok(NetworkReplay {
         header: ReplayHeader {
             game_type: replay.game_type.clone(),
+            game_mode,
             levels: replay.levels.clone(),
             final_scores: [
                 header_int(replay, attributes::HEADER_BLUE_SCORE),

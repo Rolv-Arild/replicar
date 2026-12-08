@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use glam::{Mat3A, Vec3A};
 use replicar_format::FrameIndex;
-use rocketsim::{Arena, ArenaConfig, BallState, CarControls, CarState, GameMode};
+use rocketsim::{Arena, BallState, CarControls, CarState};
 
 use crate::annotate::{Annotator, ball_intervals};
 use crate::decode::{NetworkBody, NetworkReplay};
@@ -126,7 +126,12 @@ pub fn align_contacts(
         },
         withheld,
     );
-    let mut annotator = Annotator::new(ball_intervals(&network.frames, ticks, withheld));
+    let mut annotator = Annotator::new(ball_intervals(
+        &network.frames,
+        ticks,
+        withheld,
+        crate::mode::arena_mode(network.header.game_mode),
+    ));
     let mut contacts = Vec::new();
     // Each frame's sim tick and car states.
     let mut states: Vec<(u64, Vec<CarState>)> = Vec::with_capacity(network.frames.len());
@@ -159,9 +164,10 @@ pub fn align_contacts(
     let frames = &network.frames;
     let first_time = f64::from(frames.first().map_or(0.0, |f| f.time));
     let timeline = |f: usize| ((f64::from(frames[f].time) - first_time) * 120.0).round() as i64;
-    let mut ball_arena = Arena::new_with_config(ArenaConfig::new(GameMode::Soccar));
+    let mode = crate::mode::arena_mode(network.header.game_mode);
+    let mut ball_arena = Arena::new_with_config(crate::mode::arena_config(mode));
     // One scratch arena, its car rebuilt when the hitbox changes; its tick count carries over.
-    let mut arena = Arena::new_with_config(ArenaConfig::new(GameMode::Soccar));
+    let mut arena = Arena::new_with_config(crate::mode::arena_config(mode));
     arena.add_car(rocketsim::Team::Blue, Hitbox::Octane.config());
     let mut arena_hitbox = Hitbox::Octane;
     let mut votes: BTreeMap<usize, Vec<i64>> = BTreeMap::new();
@@ -229,7 +235,7 @@ pub fn align_contacts(
             continue;
         }
         if sim_player.hitbox != arena_hitbox {
-            arena = Arena::new_with_config(ArenaConfig::new(GameMode::Soccar));
+            arena = Arena::new_with_config(crate::mode::arena_config(mode));
             arena.add_car(rocketsim::Team::Blue, sim_player.hitbox.config());
             arena_hitbox = sim_player.hitbox;
         }
