@@ -385,6 +385,13 @@ impl Inference for FittedInference<'_> {
                 dodge: None,
             });
         }
+        if let Some(schedule) = fits::fit_roof_press(ctx, query, self.scratch.ground(query.hitbox))
+        {
+            return Some(GroundChoice {
+                schedule,
+                dodge: None,
+            });
+        }
         if dodge_pending {
             return None;
         }

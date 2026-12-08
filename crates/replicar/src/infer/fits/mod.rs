@@ -7,6 +7,7 @@ mod flip_cancel;
 mod ground_flip;
 mod ground_timing;
 mod jump_timing;
+mod roof_press;
 
 use std::collections::HashMap;
 
@@ -18,6 +19,7 @@ pub(super) use flip_cancel::fit_flip_cancel;
 pub(super) use ground_flip::fit_ground_flip;
 pub(super) use ground_timing::fit_ground_timing;
 pub(super) use jump_timing::fit_jump_timing;
+pub(super) use roof_press::fit_roof_press;
 
 use crate::decode::{GameState, NetworkCar, NetworkFrame};
 use crate::hitbox::Hitbox;
