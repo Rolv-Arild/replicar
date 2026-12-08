@@ -22,6 +22,7 @@ Status labels: **verified** (isolated with a reproduction), **fixed upstream** (
 - **Cause.** `Arena::step_tick` applies `limit_vels(car::MAX_SPEED, car::MAX_ANG_SPEED)` (5.5 rad/s) and `quantize` at the beginning of the tick (`sim/arena/base.rs` ~481-495), and the flip then adds up to `flip::TORQUE` x `TICK_TIME` = 260/120 = 2.17 rad/s after the limit (`sim/car/base.rs` ~313-380). The trajectory is unaffected (the next tick limits again) but the state read after a step is not a limited state. The flip's `SPIN_CAP_X/Y` (7.44/7.23) are applied to `rb.ang_vel.x/.y`, which are world-frame components, so they cap the wrong quantity for a rotated car; they only look intended for the flip's own axes.
 - **Evidence.** `simulate_flip_profile` (reported |w| 7.44-7.71 while flipping, limited 5.50); the same pattern applies to linear speed (2300 UU/s) and the ball (6 rad/s, 6000 UU/s).
 - **Workaround here.** The converter limits the reported state after each step (`limit_reported_velocities`): one-step car angular velocity p90 2.081 to 1.322 rad/s.
+- **Still present at 0.4.1 (verified, 2026-12-08).** The limits run in `limit_and_quantize_car` (`src/sim/quantize.rs:209`) from the start of the car's tick (`src/sim/car/tick.rs:106`; `car::MAX_ANG_SPEED` 5.5 at `src/sim/consts.rs:252`), so `get_car_state` after `step_tick` is the pre-limit state. v2's frame rows were limited (`simulate/updates.rs::limit_velocities`), but its tick rows (the simulated ticks between frames, 2.0) were not: in train 1v1 and 3v3 files 10.1% and 4.2% of simulated car rows were over a limit (angular speed up to 49 rad/s, speed up to 4210 UU/s; reported downstream as gyre item 40). The LAN server truth (722,374 car rows of the two RLBot recordings) never exceeds either limit beyond float rounding (max 2300.0012 UU/s and 5.500013 rad/s). Tick rows now show the limited values with RocketSim's own `limit_length` arithmetic (`convert.rs::car_row`); the arena is untouched, and restoring a limited state and stepping it is bit-identical to stepping the unlimited one (`crates/replicar/tests/speed_caps.rs`). A user that steps RocketSim directly reads the same pre-limit states.
 - **Hint.** Apply the limits (and quantization) at the end of the tick, or expose a limited/quantized state getter. Replay states also appear to be quantized (ball position error floors at about 0.005 UU); reported RocketSim states are not, because quantization also happens at the start of the tick (suspected, not isolated).
 
 ## 3. Ball-car contacts missed or invented near the contact threshold (open; slightly better at `0b02051`)
@@ -113,7 +114,8 @@ From `9910c58` to 0.2.7 (= `v3-rust` `dc5d60e`; RESULTS.md, "RocketSim `9910c58`
   `src/restoration.rs`): the normal goes in through the state's serde form (the `serde` feature), which serializes
   the cache. A `set_world_contact_normal` (or a full-cache setter for replay use) would remove the need. **0.4.0 adds
   it** (`CarState::set_world_contact_normal`, with `Arena::seed_car_world_wheel_normals` for the previous wheel
-  normals); replicar still uses the serde route (a lead, 15).
+  normals); replicar still uses the serde route (a lead, 15). Since 2026-12-08 `restore.rs` uses the setter
+  (restored states hash-identical to the serde route on 6 files); v1 keeps the serde route.
 - **Hidden state still carries over, and the sticky-gate refresh is enough** (`set_car_state_full`: "Hidden wheel contacts and the sticky gate carry over"). Measured 2026-10-23 (RESULTS 'Fit leads'): a seeded state run for 24 ticks after three different previous trials matches the reference arena's own continuation bit for bit when `refresh_car_sticky_gate` follows the setter (driving, landing, a ball contact), and drifts by up to 0.05 UU and 0.8 UU/s without it. A one-car arena's `clone` costs 28 us, about 26 of its ticks.
 - **Hidden state in other tools** (`set_car_state_full`: "Hidden wheel contacts and the sticky gate carry over"),
   as the downstream project found in the C++ bindings (its feedback item 12: a car restored into an arena another
@@ -214,7 +216,8 @@ From `9910c58` to 0.2.7 (= `v3-rust` `dc5d60e`; RESULTS.md, "RocketSim `9910c58`
   ground unjumped. Against the server's flag in LAN game 1 the host conversion agrees more often (98.12 -> 98.24% of
   car rows) and the client's less (97.27 -> 97.18%; rows in the server's Jumping state without the flag 509 -> 703):
   the client's inferred presses are less exact, and the reset now exposes it (RESULTS.md, "RocketSim 0.3.6, 0.3.7 and
-  0.4.0").
+  0.4.0"). With the server's own states and true inputs (2026-12-08, gyre item 42; RESULTS.md, "The gyre feedback"):
+  0.4.1's rule is the closer one, so the reset is the game's.
 - **Measured against 0.3.7** on the same code: `rlbot_onestep` with the true inputs much better in rotation and angular
   velocity (12 ticks ahead, next-packet inputs: rotation p90 2.48 -> 1.10 deg, angular velocity p90 0.70 -> 0.27
   rad/s; the jump window 4.37 -> 1.62 deg), position and velocity unchanged; against the server truth host car rows
@@ -232,7 +235,8 @@ From `9910c58` to 0.2.7 (= `v3-rust` `dc5d60e`; RESULTS.md, "RocketSim `9910c58`
   notes: the game's pads are at 2302; RLBot's field info has 2300). The ball's `activation_state` and
   `deactivation_time` were already in 0.4.0's `BallState`; state setters keep them, so a sleeping ball written with a
   velocity stays asleep until `BallState::wake` (replicar's ball updates did not wake it: a replicar fix, gyre's item
-  38a).
+  38a; fixed 2026-12-08, `7ae8c5f`: an update follows the replay's sleeping flag, and the one 0.4.1 regression,
+  `001a64b5`'s masked ball, is gone).
 - **Measured against 0.4.0** on the same code (RESULTS.md, "RocketSim 0.4.1"): replay results neutral (94% of the
   evaluator's per-replay p90 rows identical, pooled rows in the last digit); against the LAN server truth host car rows
   exact 93.4 -> 93.5%, client 57.2 -> 57.9%, host boost error p99 1.72 -> 1.28 (game 1); `rlbot_onestep`, the contact

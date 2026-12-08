@@ -3,6 +3,12 @@
 ## Unreleased
 
 - RocketSim 0.4.1 (any compatible release from 0.4.1; replicar 2.4.0 already resolves it on a fresh install). Replay results are neutral, the states slightly closer to the game's server where measured, boost amounts closer; conversion about 11% slower. The header's pad table has the four diagonal small pads at y = +-2302, RocketSim's correction to the game's value (earlier files and RLBot's field info have +-2300): a reader that matches pads against a fixed table needs a tolerance of a few UU.
+- A ball update follows the replay's sleeping flag: an update of a moving ball wakes it (RocketSim 0.4.1 keeps a sleeping ball asleep through a state setter, so before, the ball could stay frozen after its first touch for a few rows). The ball's rows change from the first touch of a segment, by 0.14 UU at the median.
+- `sim_tick` is unique over a file: the simulation takes one tick across each pause between segments, so a segment's kickoff row no longer repeats the previous segment's last tick. Only tick-valued columns change (`sim_tick`, event ticks, `last_extra_hit_tick`, the resimulation choices).
+- The jump press of a car on its roof that the game's auto-flip turns upright is inferred: the simulated car hops back onto its wheels when the replay's does (before, it lay on its roof until the next update moved it, 130-230 UU/s off).
+- A kickoff's release is placed by the speeds of the cars' updates in the first 20 ticks of play, and those updates keep the ticks it gives them (`car_update_tick` filled): before, the second update of a kickoff often snapped the cars one to three ticks ahead (re-simulated from the release row, a car was 37 UU/s behind its file at tick 12 at the median; now 0). The release can move 0-3 ticks earlier, so a segment's rows can shift.
+- Tick rows show a car's speed and angular speed capped at RocketSim's limits (2300 UU/s, 5.5 rad/s), as the next tick starts them; before, a one-tick spike of up to 49 rad/s showed. The game's own states never exceed the caps. Frame rows were already capped. If you step RocketSim yourself, read the same pre-cap state after a step: cap it the same way.
+- New state columns `car_<i>_jump_hold_broken` and `car_<i>_bump_cooldown_victim` (a player index, nullable), RocketSim 0.4 fields a restored car needs: a broken jump hold that a re-press must not resume, and the car a bump cooldown protects. `replicar::restore` sets them. Files of earlier 2.x releases have no such columns and read as false and none; the format version stays 1.
 
 ## 2.4.0 (2026-12-04)
 
