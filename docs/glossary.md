@@ -88,10 +88,15 @@ simulated too: the ball crossed the line in it.
 it: its first frame in play comes 1-13 ticks later (train: 1 or 3 in nearly all kickoffs). replicar simulates the
 interval to that frame from the release, every car at rest on its spawn (the pose of its countdown updates, at
 RocketSim's rest height) with the inputs it holds (the first frame in play's throttle, steer, handbrake and boost;
-the boost counter only turns on at the release), and takes the release tick that best reproduces the speeds of the
-cars' first updates (all cars are released together). That tick is the segment's first row: the spawn and the
-action taken there. Against the server's truth (the RLBot LAN recordings, `scripts/check_kickoffs.py`) it is the
-last tick at rest in most kickoffs and one tick early in the rest. Counted in the header's simulation diagnostics
+the boost counter only turns on at the release). All cars are released together. A car from rest gains the same
+speed every tick, so the speed in each update of the first 20 ticks of play says how many ticks after the release
+it is, whatever its lag; the release is the latest tick at which no such update is before its previous frame or
+after its own (so the freshest update is at its frame's own tick, and the release may be before the countdown's
+last frame, a lagged packet too), and those updates are placed at the ticks it gives them (`car_update_tick`, not
+the half-window default). Without such an update the release is the tick that best reproduces the speeds of the
+cars' first updates at their default ticks. That tick is the segment's first row: the spawn and the action taken
+there. Against the server's truth (the RLBot LAN recordings, `scripts/check_kickoffs.py`) it is the last tick at
+rest in most kickoffs and one tick early in most of the rest. Counted in the header's simulation diagnostics
 (`kickoffs_from_release`). Inferred, not observed.
 
 **Play segment** (`segment`, 0..n). A stretch of play from a kickoff to the frame that reports the goal, or to

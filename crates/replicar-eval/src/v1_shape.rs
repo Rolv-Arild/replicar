@@ -409,6 +409,7 @@ pub fn simulated_frame_v2(frame: &replicar::simulate::SimulatedFrame) -> serde_j
                 TickSource::FrameMedian => "frame_median",
                 TickSource::Default => "default",
                 TickSource::DodgeFit => "dodge_fit",
+                TickSource::Kickoff => "kickoff",
             };
             format!("{:?} {} {source}", t.car.map(|a| a.0), t.ticks)
         }).collect::<Vec<_>>(),

@@ -177,6 +177,7 @@ fn source(source: TickSource) -> &'static str {
         TickSource::FrameMedian => "frame_median",
         TickSource::Default => "default",
         TickSource::DodgeFit => "dodge_fit",
+        TickSource::Kickoff => "kickoff",
     }
 }
 

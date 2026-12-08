@@ -26,6 +26,16 @@ use players::Players;
 
 /// Gaps between frames in play longer than this (10 s) are not simulated.
 const MAX_GAP_TICKS: u64 = 1200;
+/// Updates of a kickoff within this many ticks after the first frame in play place the cars' release (the speed of a
+/// car from rest identifies the tick of its update, `Simulator::release_from_updates`).
+const KICKOFF_SPAN: u64 = 20;
+/// How far a car's speed in an update may be from the probe's speed at the nearest tick for that tick to count, as a
+/// part of the speed gained in a tick (the held inputs of the probe are not exactly the player's: the speeds differ
+/// by up to 0.3 tick by the tenth tick).
+const KICKOFF_SPEED_TOLERANCE: f32 = 0.4;
+/// An update within this part of a tick's gain of the nearest tick (between two ticks: the held inputs of the probe
+/// are not the player's) is placed at that tick but does not bound the release.
+const KICKOFF_LOOSE_TOLERANCE: f32 = 1.0;
 /// A car whose fitted control shift (`Inference::control_shift`) is at least this many ticks in most of its life's
 /// frames so far shows its controls ahead of their effect (a remote player whose inputs the server buffers): in
 /// the air its boost, throttle and handbrake follow the shifted switches too.
@@ -96,6 +106,8 @@ pub enum TickSource {
     Default,
     /// The dodge-start fit placed the first update after a dodge.
     DodgeFit,
+    /// A kickoff's update, placed by its speed from rest (`Simulator::release_from_updates`).
+    Kickoff,
 }
 
 /// The update tick an update was applied at: `ticks` before its frame's own tick.
@@ -476,6 +488,9 @@ struct Simulator<'a, 'i> {
     /// How many times play has started (a segment's first frame in play): every start after the first takes a
     /// tick across the pause (`tick_across_pause`).
     play_starts: u32,
+    /// The update ticks (ticks before the frame) a kickoff's release fit gave the cars' updates in its first
+    /// frames, by car life and frame.
+    kickoff_ticks: BTreeMap<(CarLife, usize), u64>,
     ball_initialized: bool,
 }
 
@@ -534,6 +549,7 @@ pub fn simulate(
         previous_tick: 0,
         previous_in_play: false,
         play_starts: 0,
+        kickoff_ticks: BTreeMap::new(),
         ball_initialized: false,
     };
     for frame in &network.frames {
@@ -601,7 +617,7 @@ impl<'a> Simulator<'a, '_> {
         let from_release = kickoff && !withheld;
         if from_release {
             let release = self.release_kickoff(&frame_cars, f, gap);
-            self.diagnostics.skipped_replay_ticks += gap - release;
+            self.diagnostics.skipped_replay_ticks += gap.saturating_sub(release);
             self.diagnostics.kickoffs_from_release += 1;
             gap = release;
             simulated = true;
@@ -757,9 +773,10 @@ impl<'a> Simulator<'a, '_> {
     /// Puts every car of a kickoff at rest on its spawn (the pose of its countdown updates, at RocketSim's rest
     /// height) with the inputs it holds at the release, those this first frame of play reports (the boost and jump
     /// counters only turn on at the release; a held jump is left to the presses), and returns the release's ticks
-    /// before this frame: the one at which RocketSim, from rest with those inputs, best reproduces the speeds of
-    /// the cars' first updates where the interval places them (all cars are released together); half the frame
-    /// gap when no car moves. Within 1..=`gap`, after the last countdown frame.
+    /// before this frame (all cars are released together): the one `release_from_updates` gives from the speeds of
+    /// the updates in the first frames of play, which may be more than `gap` (before the countdown's last frame);
+    /// else the one within 1..=`gap` at which RocketSim, from rest with those inputs, best reproduces the speeds
+    /// of the cars' first updates where the interval places them; half the frame gap when no car moves.
     fn release_kickoff(&mut self, cars: &[&'a NetworkCar], f: usize, gap: u64) -> u64 {
         let mut released = Vec::new();
         for &car in cars {
@@ -784,12 +801,16 @@ impl<'a> Simulator<'a, '_> {
             released.push((slot, car));
         }
         let mut probe = self.arena.clone();
-        let mut speeds = vec![Vec::with_capacity(gap as usize); released.len()];
-        for _ in 0..gap {
+        let steps = gap + KICKOFF_SPAN + 8;
+        let mut speeds = vec![Vec::with_capacity(steps as usize); released.len()];
+        for _ in 0..steps {
             probe.step_tick();
             for (i, &(slot, _)) in released.iter().enumerate() {
                 speeds[i].push(probe.get_car_state(slot).phys.vel.length());
             }
+        }
+        if let Some(release) = self.release_from_updates(&released, &speeds, f) {
+            return release;
         }
         let frame = FrameIndex(f as u32);
         let moving: Vec<(&NetworkCar, &Vec<f32>, f32)> = released
@@ -831,6 +852,117 @@ impl<'a> Simulator<'a, '_> {
             .unwrap_or(1)
     }
 
+    /// The release of a kickoff from the cars' updates in its first frames, and their update ticks. A car at rest
+    /// accelerates the same way every time, so the speed of an update identifies the ticks since the release
+    /// (`n`, the probe's speed nearest the update's, within `KICKOFF_SPEED_TOLERANCE` of a tick's gain), whatever its lag: with the
+    /// release at tick `start`, the update is at `start + n`, no earlier than the previous frame and no later than
+    /// its own (the bounds `update_ticks::chains` puts on a chain's start; a lag-free replay has every update at its
+    /// frame's tick). The start is the latest the updates allow, so that the freshest update is at its frame's
+    /// tick: against the server's truth that is the release (LAN client recordings, RESULTS.md), where the middle
+    /// of the feasible starts is 1-5 ticks early. It may fall before the countdown's last frame: that frame is a
+    /// lagged packet too. The updates keep the ticks it gives them (`kickoff_ticks`), so the file has no jump at
+    /// an update that a release chosen from the first update alone would have put two ticks off. Offline (it
+    /// reads the updates of later frames, except withheld ones); `None` without update ticks or without an update
+    /// whose speed identifies its tick.
+    fn release_from_updates(
+        &mut self,
+        released: &[(usize, &'a NetworkCar)],
+        speeds: &[Vec<f32>],
+        f: usize,
+    ) -> Option<u64> {
+        let ticks = self.ticks?;
+        let frames = &self.network.frames;
+        let first_time = f64::from(self.first_time);
+        let real = |g: usize| (f64::from(frames[g].time) - first_time) * 120.0;
+        let tick = |g: usize| real(g).round() as i64;
+        let mut entries: Vec<(usize, CarLife, i64, bool)> = Vec::new();
+        for g in f..frames.len() {
+            if tick(g) - tick(f) > KICKOFF_SPAN as i64
+                || frames[g].game_state.as_ref().map(|s| &s.value) != Some(&GameState::Active)
+            {
+                break;
+            }
+            if self
+                .options
+                .withheld
+                .as_ref()
+                .is_some_and(|w| w.get(g).copied().unwrap_or(false))
+            {
+                continue;
+            }
+            let index = FrameIndex(g as u32);
+            for (i, &(_, first)) in released.iter().enumerate() {
+                let Some(velocity) = frames[g]
+                    .cars
+                    .iter()
+                    .find(|car| car.life == first.life)
+                    .and_then(|car| car.body.linear_velocity.as_ref())
+                    .filter(|v| v.frame == index)
+                else {
+                    continue;
+                };
+                let speed = glam::Vec3A::from(velocity.value).length();
+                if speed < 5.0 {
+                    continue;
+                }
+                let Some((k, residual)) = speeds[i]
+                    .iter()
+                    .enumerate()
+                    .map(|(k, s)| (k, (s - speed).abs()))
+                    .min_by(|a, b| a.1.total_cmp(&b.1))
+                else {
+                    continue;
+                };
+                let step = match speeds[i].get(k + 1) {
+                    Some(next) => next - speeds[i][k],
+                    None => speeds[i][k] - speeds[i][k.saturating_sub(1)],
+                };
+                if residual <= KICKOFF_LOOSE_TOLERANCE * step.abs() {
+                    entries.push((
+                        g,
+                        first.life,
+                        k as i64 + 1,
+                        residual <= KICKOFF_SPEED_TOLERANCE * step.abs(),
+                    ));
+                }
+            }
+        }
+        // The starts every update that identifies its tick allows: the intersection, an update that conflicts with the
+        // earlier ones left out.
+        let (mut lo, mut hi) = (0i64, tick(f) - 1);
+        let mut kept = 0;
+        for &(g, _, n, exact) in &entries {
+            if !exact {
+                continue;
+            }
+            let latest = tick(g) - n;
+            let earliest = if ticks.lag_free {
+                latest
+            } else {
+                tick(g - 1) - n
+            };
+            let (new_lo, new_hi) = (lo.max(earliest), hi.min(latest));
+            if new_lo <= new_hi {
+                (lo, hi) = (new_lo, new_hi);
+                kept += 1;
+            }
+        }
+        if kept == 0 {
+            return None;
+        }
+        let start = hi;
+        for &(g, life, n, _) in &entries {
+            let window = if ticks.lag_free {
+                0
+            } else {
+                tick(g) - tick(g - 1)
+            };
+            let lag = (tick(g) - start - n).clamp(0, window.max(0));
+            self.kickoff_ticks.insert((life, g), lag as u64);
+        }
+        Some((tick(f) - start) as u64)
+    }
+
     /// The ball's update ticks before its frame: its chain's, else half the window.
     fn ball_ticks(&self, f: usize, simulated: bool, gap: u64) -> u64 {
         match (self.ticks, simulated) {
@@ -846,6 +978,7 @@ impl<'a> Simulator<'a, '_> {
             (Some(ticks), true) => self
                 .inference
                 .ticks_override(car.life, f)
+                .or_else(|| self.kickoff_ticks.get(&(car.life, f)).copied())
                 .or_else(|| {
                     ticks
                         .cars
@@ -899,6 +1032,8 @@ impl<'a> Simulator<'a, '_> {
             }
             let source = if self.inference.ticks_override(car.life, f).is_some() {
                 TickSource::DodgeFit
+            } else if self.kickoff_ticks.contains_key(&(car.life, f)) {
+                TickSource::Kickoff
             } else if ticks.cars.contains_key(&(car.life, frame.index)) {
                 TickSource::Chain
             } else if ticks.car_median[f].is_some() {
