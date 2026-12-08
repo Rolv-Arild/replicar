@@ -2329,6 +2329,7 @@ impl<'a> Simulator<'a, '_> {
             self.diagnostics.sleeping_ball_updates += 1;
         }
         if applied {
+            updates::follow_sleeping_flag(&mut ball, body, ctx.index);
             self.arena.set_ball_state(ball);
         }
         self.ball_initialized = true;

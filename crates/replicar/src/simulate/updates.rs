@@ -2,7 +2,7 @@
 
 use glam::{Mat3A, Quat, Vec3A};
 use replicar_format::FrameIndex;
-use rocketsim::{Arena, CarControls, CarState, PhysState};
+use rocketsim::{ActivationState, Arena, BallState, CarControls, CarState, PhysState};
 
 use crate::decode::{NetworkBody, NetworkCar, NetworkFrame, NetworkValue};
 
@@ -86,6 +86,21 @@ pub(super) fn zero_sleeping_velocity(
         state.ang_vel = Vec3A::ZERO;
     }
     Some(changed)
+}
+
+/// RocketSim's state setters keep a ball's activation state, so a ball it put to sleep (two seconds at
+/// rest) would stay asleep, frozen, with the velocity of an update written into it. After an update is
+/// applied the ball follows the update's own `sleeping` flag: asleep when the replay says so, else awake.
+pub(super) fn follow_sleeping_flag(ball: &mut BallState, body: &NetworkBody, frame: FrameIndex) {
+    let sleeping = body
+        .sleeping
+        .as_ref()
+        .is_some_and(|v| v.frame == frame && v.value);
+    if sleeping {
+        ball.activation_state = ActivationState::Sleeping;
+    } else {
+        ball.wake();
+    }
 }
 
 /// The controls the network values say: throttle, steer and handbrake, boost and jump from their action
@@ -228,5 +243,31 @@ mod tests {
             zero_sleeping_velocity(&mut state, &body, FrameIndex(5)),
             None
         );
+    }
+
+    /// An applied ball update wakes a ball RocketSim put to sleep, unless the update itself says asleep.
+    #[test]
+    fn a_ball_update_follows_its_sleeping_flag() {
+        let mut ball = BallState {
+            activation_state: ActivationState::Sleeping,
+            deactivation_time: 2.5,
+            ..BallState::default()
+        };
+        let awake = NetworkBody {
+            sleeping: Some(sent(false, 6)),
+            ..NetworkBody::default()
+        };
+        follow_sleeping_flag(&mut ball, &awake, FrameIndex(6));
+        assert_eq!(ball.activation_state, ActivationState::Active);
+        assert_eq!(ball.deactivation_time, 0.0);
+        let asleep = NetworkBody {
+            sleeping: Some(sent(true, 7)),
+            ..NetworkBody::default()
+        };
+        follow_sleeping_flag(&mut ball, &asleep, FrameIndex(7));
+        assert_eq!(ball.activation_state, ActivationState::Sleeping);
+        // A flag of an earlier frame does not say the ball sleeps now.
+        follow_sleeping_flag(&mut ball, &asleep, FrameIndex(8));
+        assert_eq!(ball.activation_state, ActivationState::Active);
     }
 }
