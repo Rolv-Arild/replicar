@@ -46,9 +46,9 @@ fn controls(c: &Controls) -> CarControls {
 
 /// A car's state from its row. RocketSim keeps the contact cache private: the ground flag and the touching
 /// wheels go in through `set_contact_flags` (a touching wheel gets placeholder ray-hit fields), the previous
-/// controls through `set_prev_controls`, and the world-contact normal, which has no setter, through the state's
-/// serde form (ROCKETSIM_NOTES.md, "The car's contact cache has no full setter").
-fn car_state(car: &Car) -> Result<CarState, Error> {
+/// controls through `set_prev_controls` and the world-contact normal through `set_world_contact_normal`
+/// (RocketSim 0.4; before it the normal went in through the state's serde form, ROCKETSIM_NOTES.md section 12).
+fn car_state(car: &Car) -> CarState {
     let i = &car.internals;
     // Fields the file does not store (`jump_hold_broken`, `bump_cooldown_victim`, and any a later RocketSim
     // release adds) keep their defaults. (A struct literal cannot fill the private cache.)
@@ -81,24 +81,8 @@ fn car_state(car: &Car) -> Result<CarState, Error> {
     state.demo_respawn_timer = i.demo_respawn_timer;
     state.set_contact_flags(i.is_on_ground, i.wheels_with_contact);
     state.set_prev_controls(controls(&car.previous_controls));
-    match i.world_contact_normal {
-        None => Ok(state),
-        Some(normal) => with_world_contact_normal(state, Vec3A::from(normal)),
-    }
-}
-
-/// `state` with the world-contact normal set, through serde (the only way in while the contact cache is private).
-fn with_world_contact_normal(state: CarState, normal: Vec3A) -> Result<CarState, Error> {
-    let fail = |e: serde_json::Error| invalid(format!("world contact normal: {e}"));
-    let mut value = serde_json::to_value(state).map_err(fail)?;
-    let cache = value
-        .get_mut("cache")
-        .and_then(|c| c.get_mut("world_contact_normal"))
-        .ok_or_else(|| {
-            invalid("RocketSim's car state has no cache.world_contact_normal".to_owned())
-        })?;
-    *cache = serde_json::to_value(Some(normal)).map_err(fail)?;
-    serde_json::from_value(value).map_err(fail)
+    state.set_world_contact_normal(i.world_contact_normal.map(Vec3A::from));
+    state
 }
 
 /// The state of one row: its sim tick, the ball, every player with a car (absent players are left out), and
@@ -127,7 +111,7 @@ pub fn arena_state(header: &Header, row: &replicar_format::StateRow) -> Result<A
                 team,
                 config: hitbox.config(),
             },
-            car_state(car)?,
+            car_state(car),
         ));
     }
     for (pad, cooldown) in header.pads.iter().zip(&row.state.pad_cooldowns) {
