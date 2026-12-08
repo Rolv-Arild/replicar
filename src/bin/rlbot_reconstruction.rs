@@ -507,8 +507,15 @@ fn main() -> Result<(), Box<dyn Error>> {
                         e.0 += 1;
                         e.1 += usize::from(bad);
                     };
-                    let truth_ground = t.air_state == 0;
-                    tally("is_on_ground", sim.is_on_ground() != truth_ground);
+                    // RLBot's single `air_state` reports Jumping (1) from a jump's first tick, also while the
+                    // wheels still touch, so a Jumping row does not say whether the car is on the ground: those
+                    // rows are left out of the ground score.
+                    if t.air_state != 1 {
+                        tally(
+                            "is_on_ground (truth OnGround; Jumping rows left out)",
+                            sim.is_on_ground() != (t.air_state == 0),
+                        );
+                    }
                     tally("has_jumped", sim.has_jumped != t.has_jumped);
                     tally(
                         "has_double_jumped",
@@ -534,7 +541,13 @@ fn main() -> Result<(), Box<dyn Error>> {
                         "is_jumping (truth Jumping)",
                         sim.is_jumping != (t.air_state == 1),
                     );
-                    tally("is_supersonic", sim.is_supersonic != t.supersonic);
+                    // RLBot's `is_supersonic` is the speed test alone (|velocity| >= 2200 UU/s on every car row
+                    // of the LAN recordings), not the game's flag with its grace period, so it is compared with
+                    // the same test on the simulated velocity.
+                    tally(
+                        "is_supersonic (RLBot's |velocity| >= 2200 test)",
+                        (sim.phys.vel.length() >= 2200.0) != t.supersonic,
+                    );
                     if std::env::var_os("CONFUSION").is_some() {
                         for (flag, a, b) in [
                             ("has_jumped", sim.has_jumped, t.has_jumped),
