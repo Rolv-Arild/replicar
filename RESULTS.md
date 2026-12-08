@@ -3101,3 +3101,22 @@ Adopted by the version policy (the newest release is assumed best): the physics 
 **The pad table.** A file's header lists the pads from RocketSim, so files from 0.4.1 have the four diagonal small pads at y = +-2302 (earlier files and RLBot's field info: +-2300); gyre's reader, which compared with a fixed table, rejected them. RocketSim moved them to the game's value, so the header follows; readers should match pads with a tolerance (RLGym's table also differs, 3310 against 3308; the bridges match within 10 UU).
 
 **Decision.** Adopted by the version policy (the newest is assumed best): replay results neutral, closer to the server truth on both recordings and in boost, about 11% slower. New references `target/ref-v2-rs041/`. Published 2.4.0 already resolves 0.4.1 on a fresh install, so this needs no release; the next one should note the pads.
+
+## RLBot's flag definitions in `rlbot_reconstruction` (2026-12-08)
+
+**Source.** The README of `catsim-better-inputs` (github.com/adventure-gpt/catsim-better-inputs, MIT, read 2026-12-08; an RLBot input corrector on the catSim simulator; no code taken) states two RLBot v5 packet conventions: `is_supersonic` is the speed test alone (|velocity| >= 2200 UU/s), not the game's flag with its grace period, and the single `air_state` reports Jumping from a jump's first tick, also while the wheels still touch. v1's `rlbot_reconstruction` scored RocketSim's `is_supersonic` (with the grace period) against the first and RocketSim's ground flag against `air_state == 0`.
+
+**Checked.** On every car row of the two LAN recordings (373,814 and 348,560 rows of `states.jsonl`), RLBot's `is_supersonic` equals |velocity| >= 2200 exactly. (The README also confirms two conventions this project already uses: `last_input` is the input applied in the tick that ends at the packet, 'Input alignment'; and analog inputs are applied as one byte, k/127 at or above zero and k/128 below, as the replay decoder reads them.)
+
+**Fix** (`rlbot_reconstruction`, scoring only). `is_supersonic` is now scored as the same speed test on the simulated velocity, and the ground flag leaves out the rows in RLBot's Jumping state (3% of rows). Against the 0.4.0 outputs (`target/gt/rs04-notes/r40/truth/`, same code and lock) only these two rows change:
+
+| LAN replay | `is_on_ground` mismatches before -> after | `is_supersonic` mismatches before -> after |
+|---|---|---|
+| game 1 host | 922 of 56,811 (1.62%) -> 56 of 55,054 (0.10%) | 1,520 (2.68%) -> 1 (0.00%) |
+| game 1 client | 408 of 22,922 (1.78%) -> 88 of 22,204 (0.40%) | 705 (3.08%) -> 70 (0.31%) |
+| game 2 host | 946 of 59,933 (1.58%) -> 54 of 58,115 (0.09%) | 1,996 (3.33%) -> 0 |
+| game 2 client | 406 of 24,194 (1.68%) -> 100 of 23,445 (0.43%) | 840 (3.47%) -> 92 (0.38%) |
+
+So most of the earlier mismatches of these two flags were the definitions, not the conversion (ground 75-94%, supersonic 89-100%): on the ground the Jumping rows the converter calls grounded (866 of the host's 922 in game 1), and for supersonic the grace period. The earlier counts in this file (for example 'game 1 client: `is_on_ground` mismatches 410 to 408') were only compared before and after a change, so no conclusion changes.
+
+**catSim itself** (github.com/adventure-gpt/catsim-public, MIT, 2026-11) is a simulator that aims to match the game bit for bit, from game data decrypted out of a local install with community keys; Stadium_P and UF_Night_P only. Its own benchmark page (read, not rerun) shows bit-exactness only from the game's full internal state; from what a packet shows it is exact on 90.7% of body-ticks (RocketGPU 96.7%, RLMAX 98.2%), and on RocketSim's own replay test RocketSim v3 is slightly ahead (97.76% of car-ticks within tolerance, mean error 0.63, against 97.46% and 1.25). Not a reason to change simulator; at most a reference for ROCKETSIM_NOTES, which would need the user's own game data.
