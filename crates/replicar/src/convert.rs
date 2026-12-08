@@ -784,6 +784,7 @@ fn car(c: &CarState) -> Car {
             flip_time: c.flip_time,
             is_flipping: c.is_flipping,
             is_jumping: c.is_jumping,
+            jump_hold_broken: c.jump_hold_broken,
             air_time: c.air_time,
             air_time_since_jump: c.air_time_since_jump,
             time_since_boosted: c.time_since_boosted,
@@ -796,6 +797,8 @@ fn car(c: &CarState) -> Car {
             auto_flip_timer: c.auto_flip_timer,
             auto_flip_torque_scale: c.auto_flip_torque_scale,
             bump_cooldown_timer: c.bump_cooldown_timer,
+            // The arena's car index is the player index (`Players` adds a car per player, in order).
+            bump_cooldown_victim: c.bump_cooldown_victim.and_then(|v| u8::try_from(v).ok()),
             last_extra_hit_tick: c.last_extra_hit_tick,
             world_contact_normal: c.world_contact_normal().map(|n| n.to_array()),
             is_demoed: c.is_demoed,

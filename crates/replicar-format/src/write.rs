@@ -698,6 +698,12 @@ fn internal_columns(
         );
     }
     columns.bool(
+        format!("{prefix}_jump_hold_broken"),
+        STATE,
+        rows.iter()
+            .map(|r| internals(r).map(|c| c.jump_hold_broken)),
+    );
+    columns.bool(
         format!("{prefix}_is_demoed"),
         STATE,
         rows.iter().map(|r| internals(r).map(|c| c.is_demoed)),
@@ -758,6 +764,13 @@ fn internal_columns(
             }),
         );
     }
+    columns.u8(
+        format!("{prefix}_bump_cooldown_victim"),
+        STATE,
+        None,
+        rows.iter()
+            .map(|r| internals(r).and_then(|c| c.bump_cooldown_victim)),
+    );
     columns.u64(
         format!("{prefix}_last_extra_hit_tick"),
         STATE,
@@ -1367,6 +1380,60 @@ mod tests {
         };
         assert_eq!(updated(0), [0]);
         assert_eq!(updated(1), [2, 3]);
+        std::fs::remove_dir_all(&directory).unwrap();
+    }
+
+    #[test]
+    fn the_jump_hold_and_the_bump_victim_read_back_and_default_in_older_files() {
+        use parquet::arrow::ArrowWriter;
+        use parquet::file::metadata::KeyValue;
+        use parquet::file::properties::WriterProperties;
+
+        let directory =
+            std::env::temp_dir().join(format!("replicar-format-i-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("new.parquet");
+        let mut row = frame(1, Some(0), false);
+        let mut car = Car::default();
+        car.internals.jump_hold_broken = true;
+        car.internals.bump_cooldown_victim = Some(3);
+        row.state.cars = vec![Some(car)];
+        write(&path, &header(), &content(&[row]), &WriteOptions::default()).unwrap();
+        let (_, rows) = crate::read_states(&path).unwrap();
+        let got = rows[0].state.cars[0].unwrap().internals;
+        assert!(got.jump_hold_broken);
+        assert_eq!(got.bump_cooldown_victim, Some(3));
+
+        // A file written before the two columns: the same file without them, with the header kept.
+        let (batch, header) = read(&path);
+        let schema = batch.schema();
+        let keep: Vec<usize> = (0..schema.fields().len())
+            .filter(|&i| {
+                let name = schema.field(i).name();
+                name != "car_0_jump_hold_broken" && name != "car_0_bump_cooldown_victim"
+            })
+            .collect();
+        assert_eq!(keep.len() + 2, schema.fields().len());
+        let old = batch.project(&keep).unwrap();
+        let properties = WriterProperties::builder()
+            .set_key_value_metadata(Some(vec![KeyValue::new(
+                HEADER_KEY.to_owned(),
+                serde_json::to_string(&header).unwrap(),
+            )]))
+            .build();
+        let old_path = directory.join("old.parquet");
+        let mut writer = ArrowWriter::try_new(
+            File::create(&old_path).unwrap(),
+            old.schema(),
+            Some(properties),
+        )
+        .unwrap();
+        writer.write(&old).unwrap();
+        writer.close().unwrap();
+        let (_, rows) = crate::read_states(&old_path).unwrap();
+        let got = rows[0].state.cars[0].unwrap().internals;
+        assert!(!got.jump_hold_broken);
+        assert_eq!(got.bump_cooldown_victim, None);
         std::fs::remove_dir_all(&directory).unwrap();
     }
 

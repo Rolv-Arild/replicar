@@ -50,8 +50,9 @@ fn controls(c: &Controls) -> CarControls {
 /// (RocketSim 0.4; before it the normal went in through the state's serde form, ROCKETSIM_NOTES.md section 12).
 fn car_state(car: &Car) -> CarState {
     let i = &car.internals;
-    // Fields the file does not store (`jump_hold_broken`, `bump_cooldown_victim`, and any a later RocketSim
-    // release adds) keep their defaults. (A struct literal cannot fill the private cache.)
+    // A field the file does not store (any a later RocketSim release adds) keeps its default; a file written
+    // before the `jump_hold_broken` and `bump_cooldown_victim` columns reads them as RocketSim's defaults (false,
+    // none). (A struct literal cannot fill the private cache.)
     let mut state = CarState::DEFAULT;
     state.phys = phys(&car.body);
     state.controls = controls(&car.controls);
@@ -63,6 +64,7 @@ fn car_state(car: &Car) -> CarState {
     state.flip_time = i.flip_time;
     state.is_flipping = i.is_flipping;
     state.is_jumping = i.is_jumping;
+    state.jump_hold_broken = i.jump_hold_broken;
     state.air_time = i.air_time;
     state.air_time_since_jump = i.air_time_since_jump;
     state.boost = car.boost;
@@ -76,6 +78,8 @@ fn car_state(car: &Car) -> CarState {
     state.auto_flip_timer = i.auto_flip_timer;
     state.auto_flip_torque_scale = i.auto_flip_torque_scale;
     state.bump_cooldown_timer = i.bump_cooldown_timer;
+    // The victim is a player index, as `CarInfo::idx` of the restored state is.
+    state.bump_cooldown_victim = i.bump_cooldown_victim.map(usize::from);
     state.last_extra_hit_tick = i.last_extra_hit_tick;
     state.is_demoed = i.is_demoed;
     state.demo_respawn_timer = i.demo_respawn_timer;

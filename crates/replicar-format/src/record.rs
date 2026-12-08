@@ -52,6 +52,9 @@ pub struct CarInternals {
     pub flip_time: f32,
     pub is_flipping: bool,
     pub is_jumping: bool,
+    /// The jump hold was released during the sustain: pressing jump again does not resume it. (A file written
+    /// before the column existed reads as false.)
+    pub jump_hold_broken: bool,
     pub air_time: f32,
     pub air_time_since_jump: f32,
     pub time_since_boosted: f32,
@@ -64,6 +67,10 @@ pub struct CarInternals {
     pub auto_flip_timer: f32,
     pub auto_flip_torque_scale: f32,
     pub bump_cooldown_timer: f32,
+    /// The player whose bump started the cooldown (RocketSim keeps the victim's arena index, which is the
+    /// player index); the cooldown holds against that player only. `None` with a positive timer: against every
+    /// car. (A file written before the column existed reads as `None`.)
+    pub bump_cooldown_victim: Option<u8>,
     /// The sim tick of the car's last extra ball-hit impulse.
     pub last_extra_hit_tick: Option<u64>,
     pub world_contact_normal: Option<[f32; 3]>,

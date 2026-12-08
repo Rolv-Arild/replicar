@@ -4,8 +4,8 @@
 use std::path::Path;
 
 use arrow_array::{
-    Array, BooleanArray, Float32Array, Int16Array, Int32Array, RecordBatch, UInt32Array,
-    UInt64Array,
+    Array, BooleanArray, Float32Array, Int16Array, Int32Array, RecordBatch, UInt8Array,
+    UInt32Array, UInt64Array,
 };
 use arrow_schema::DataType;
 
@@ -184,6 +184,15 @@ fn cars(batch: &RecordBatch, p: usize) -> Result<Vec<Option<Car>>, ReadError> {
         .iter()
         .map(|a| timer(&format!("world_contact_normal_{a}")))
         .collect::<Result<Vec<_>, _>>()?;
+    // Columns added after the first files: a file without them reads as RocketSim's defaults.
+    let jump_hold_broken = match batch.column_by_name(&name("jump_hold_broken")) {
+        Some(_) => Some(bools(batch, &name("jump_hold_broken"))?),
+        None => None,
+    };
+    let victim = match batch.column_by_name(&name("bump_cooldown_victim")) {
+        Some(_) => Some(typed::<UInt8Array>(batch, &name("bump_cooldown_victim"))?),
+        None => None,
+    };
     let jump_ticks = typed::<UInt32Array>(batch, &name("jump_ticks"))?;
     let last_hit = typed::<UInt64Array>(batch, &name("last_extra_hit_tick"))?;
     Ok((0..batch.num_rows())
@@ -211,6 +220,10 @@ fn cars(batch: &RecordBatch, p: usize) -> Result<Vec<Option<Car>>, ReadError> {
                     flip_time: t(0)?,
                     is_flipping: f(4)?,
                     is_jumping: f(5)?,
+                    jump_hold_broken: match &jump_hold_broken {
+                        Some(column) => column[r]?,
+                        None => false,
+                    },
                     air_time: t(1)?,
                     air_time_since_jump: t(2)?,
                     time_since_boosted: t(3)?,
@@ -223,6 +236,9 @@ fn cars(batch: &RecordBatch, p: usize) -> Result<Vec<Option<Car>>, ReadError> {
                     auto_flip_timer: t(7)?,
                     auto_flip_torque_scale: t(8)?,
                     bump_cooldown_timer: t(9)?,
+                    bump_cooldown_victim: victim
+                        .filter(|column| column.is_valid(r))
+                        .map(|column| column.value(r)),
                     last_extra_hit_tick: last_hit.is_valid(r).then(|| last_hit.value(r)),
                     world_contact_normal: (|| Some([normal[0][r]?, normal[1][r]?, normal[2][r]?]))(
                     ),

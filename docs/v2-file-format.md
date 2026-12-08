@@ -57,11 +57,12 @@ are dictionary-encoded strings.
 | `car_<i>_controls_{throttle,steer,pitch,yaw,roll}` | float32 | the controls RocketSim applied in the step after the row's tick |
 | `car_<i>_controls_{jump,boost,handbrake}` | bool | the jump released where RocketSim does not read it: a double jump or dodge press lasts one tick (glossary, "Jump release") |
 | `car_<i>_previous_controls_{throttle,steer,pitch,yaw,roll}`, `car_<i>_previous_controls_{jump,boost,handbrake}` | | RocketSim's controls of the tick before |
-| `car_<i>_{is_on_ground,has_jumped,has_double_jumped,has_flipped,is_flipping,is_jumping,is_boosting,is_supersonic,is_auto_flipping,is_demoed}` | bool | RocketSim's car flags |
+| `car_<i>_{is_on_ground,has_jumped,has_double_jumped,has_flipped,is_flipping,is_jumping,jump_hold_broken,is_boosting,is_supersonic,is_auto_flipping,is_demoed}` | bool | RocketSim's car flags (`jump_hold_broken`: the jump button was released during the sustain, so a new press does not resume it) |
 | `car_<i>_wheel_{0,1,2,3}_contact` | bool | the wheel touches a surface |
 | `car_<i>_{flip_time,air_time,air_time_since_jump,time_since_boosted,boosting_time,supersonic_grace_timer,handbrake_value,auto_flip_timer,auto_flip_torque_scale,bump_cooldown_timer,demo_respawn_timer}` | float32 | RocketSim's car timers and values |
 | `car_<i>_jump_ticks` | uint32, tick | |
 | `car_<i>_flip_relative_torque_{x,y,z}`, `car_<i>_world_contact_normal_{x,y,z}` | float32 | |
+| `car_<i>_bump_cooldown_victim` | uint8, player | the player whose bump started the car's `bump_cooldown_timer` (null: none; with a positive timer, the cooldown then holds against every car) |
 | `car_<i>_last_extra_hit_tick` | uint64, tick | the sim tick of the car's last extra ball-hit impulse |
 | `pad_<k>_cooldown` | float32, s | seconds until the pad is available again (0: available) |
 
@@ -140,7 +141,7 @@ JSON in the Parquet key-value metadata under `replicar`:
 
 | Key | Meaning |
 | --- | --- |
-| `format_version` | 1; a reader refuses a later version |
+| `format_version` | 1; a reader refuses a later version. A column added later (the controls sources, `car_<i>_jump_hold_broken`, `car_<i>_bump_cooldown_victim`) does not change it: a reader takes a column it needs as absent when a file lacks it, and ignores columns it does not know |
 | `replay_sha256` | the replay file's SHA-256 |
 | `replicar_version`, `rocketsim_version` | the builds that wrote the file (resimulation needs the same RocketSim) |
 | `groups`, `precision`, `rows`, `tick_step`, `all_frames` | what the file holds (`rows`: `ticks` or `frames`) |

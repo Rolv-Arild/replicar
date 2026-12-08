@@ -38,13 +38,35 @@ fn phys(worst: &mut Worst, a: &PhysState, b: &PhysState) {
     }
 }
 
-/// The car state without its body and with the wheels reduced to touching or not, for an exact comparison.
+/// The car state compared exactly besides its body (`phys`, compared by `phys()`), with the wheels reduced to
+/// touching or not. It goes through serde, which leaves out `cache.tick_start_basis` (rebuilt at every tick start,
+/// `car/tick.rs`), and drops what a file does not keep and a restored car does not need:
+/// - `cache.world_wheels_prev`: hidden contact state, which `refresh_car_sticky_gate` / `refresh_car_contacts`
+///   rebuild;
+/// - `cache.boost_amount`: the public `boost` (compared) in finer bits, which a file cannot keep; RocketSim then
+///   reads `boost / 100` (`car_boost_amount`), within an ulp;
+/// - `cache.wheels_with_contact`: placeholder ray hits by design; touching or not is compared separately;
+/// - `controls` and `cache.prev_controls`: by design (CHANGELOG 2.0) a row holds the controls RocketSim applies in
+///   the step after its tick, and a jump hold changes only the jump columns, while the arena's frame-end state has
+///   the controls it last applied.
 fn rest(car: &CarState) -> String {
-    let mut car = *car;
-    car.phys = CarState::default().phys;
+    let mut value = serde_json::to_value(car).expect("a car state serializes");
+    if let Some(car) = value.as_object_mut() {
+        car.remove("phys");
+        car.remove("controls");
+        if let Some(cache) = car.get_mut("cache").and_then(|c| c.as_object_mut()) {
+            for key in [
+                "world_wheels_prev",
+                "boost_amount",
+                "wheels_with_contact",
+                "prev_controls",
+            ] {
+                cache.remove(key);
+            }
+        }
+    }
     let wheels = car.wheels_with_contact().map(|w| w.is_some());
-    car.set_contact_flags(car.is_on_ground(), [false; 4]);
-    format!("{car:?} {wheels:?}")
+    format!("{value} {wheels:?}")
 }
 
 fn compare(worst: &mut Worst, simulated: &ArenaState, restored: &ArenaState) {
@@ -83,7 +105,9 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let converter = replicar::Converter::new(&meshes, replicar::Config::default());
+    // A row per frame: the callback gives each frame's state, and a file's tick rows carry their frame's index.
+    let converter = replicar::Converter::new(&meshes, replicar::Config::default())
+        .with_rows(replicar_format::RowRate::Frames);
     let directory = std::env::temp_dir().join(format!("replicar-restore-{}", std::process::id()));
     if let Err(error) = std::fs::create_dir_all(&directory) {
         eprintln!("error: {error}");
@@ -110,6 +134,7 @@ fn main() -> ExitCode {
                     &file,
                     &replicar_format::WriteOptions {
                         precision,
+                        rows: replicar_format::RowRate::Frames,
                         ..Default::default()
                     },
                 )?;
