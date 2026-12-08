@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2.5.0 (2026-12-08)
+
+RocketSim 0.4.1 and fixes from a downstream user's feedback. Conversion output changes: kickoff rows, a woken ball, unique `sim_tick`, limited speeds in tick rows, and two new state columns (files of earlier 2.x releases still read). The evaluator's held-out results are slightly better.
 
 - RocketSim 0.4.1 (any compatible release from 0.4.1; replicar 2.4.0 already resolves it on a fresh install). Replay results are neutral, the states slightly closer to the game's server where measured, boost amounts closer; conversion about 11% slower. The header's pad table has the four diagonal small pads at y = +-2302, RocketSim's correction to the game's value (earlier files and RLBot's field info have +-2300): a reader that matches pads against a fixed table needs a tolerance of a few UU.
 - A ball update follows the replay's sleeping flag: an update of a moving ball wakes it (RocketSim 0.4.1 keeps a sleeping ball asleep through a state setter, so before, the ball could stay frozen after its first touch for a few rows). The ball's rows change from the first touch of a segment, by 0.14 UU at the median.
