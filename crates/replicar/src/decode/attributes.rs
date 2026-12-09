@@ -4,6 +4,16 @@
 // Rigid bodies.
 pub(super) const RIGID_BODY: &str = "TAGame.RBActor_TA:ReplicatedRBState";
 
+// The ball's team touch and, in heatseeker, its target speed.
+pub(super) const BALL_HIT_TEAM: &str = "TAGame.Ball_TA:HitTeamNum";
+pub(super) const BALL_TARGET_SPEED: &str = "TAGame.Ball_God_TA:TargetSpeed";
+
+// The dropshot ball's charge and its floor tiles.
+pub(super) const BALL_LAST_TEAM_TOUCH: &str = "TAGame.Ball_Breakout_TA:LastTeamTouch";
+pub(super) const BALL_DAMAGE_INDEX: &str = "TAGame.Ball_Breakout_TA:DamageIndex";
+pub(super) const BALL_APPLIED_DAMAGE: &str = "TAGame.Ball_Breakout_TA:AppliedDamage";
+pub(super) const TILE_DAMAGE_STATE: &str = "TAGame.BreakOutActor_Platform_TA:DamageState";
+
 // Links between actors.
 pub(super) const PAWN_PLAYER: &str = "Engine.Pawn:PlayerReplicationInfo";
 pub(super) const PLAYER_TEAM: &str = "Engine.PlayerReplicationInfo:Team";

@@ -256,3 +256,32 @@ From `9910c58` to 0.2.7 (= `v3-rust` `dc5d60e`; RESULTS.md, "RocketSim `9910c58`
   above a floor is about 17 (18.5 here); the game's 19.15 suggests a floor at about 2.15.
 - **Workaround.** None yet. **Status:** suspected (the cause is inferred from the rest heights, not from the game's
   arena geometry).
+
+## 18. Dropshot: the tiles have no thickness (suspected, 2026-12-09)
+
+- **Measured.** A ball sliding below the floor in a broken tile's hole runs under the neighbouring tiles in RocketSim,
+  while the game's ball bounces off their sides: `replays/modes/dropshot/train/` `0eca9d8d`, frames 7840-7848, ball at
+  about 3100 UU/s at z = -95, the game's slows to 1870 UU/s; 180 UU position and 4330 UU/s velocity error. Below z = 0
+  (0.27% of dropshot ball updates) 19% of 1-step errors exceed 5 UU.
+- **Source.** `src/sim/dropshot_tiles/mod.rs:28-48`: each tile is a convex hull of 6 coplanar points at z = 0.
+- **Workaround.** None. **Status:** suspected.
+
+## 19. Dropshot: the ball's charge rises later than the game's (suspected, 2026-12-09)
+
+- **Measured.** The replay's `Ball_Breakout_TA:DamageIndex` is RocketSim's `charge_level` minus 1. At 3489 first
+  reports of a new index (20 train replays), RocketSim's own charge had the same level in 67%; it was at 1 where the game
+  was at 2 in 668, and at 2 where the game was at 3 in 319, almost never above. The simulated hits are inferred, so
+  part may be ours; the systematic undershoot points at the thresholds.
+- **Source.** `src/sim/ball/base.rs:395-414` with `consts::dropshot::MIN_CHARGE_HIT_SPEED` (500),
+  `MIN_ABSORBED_FORCE_FOR_CHARGE` (2500) and `MIN_ABSORBED_FORCE_FOR_SUPERCHARGE` (11000).
+- **Workaround.** The replay's index sets `charge_level` (2026-12-09). **Status:** suspected.
+
+## 20. Snow day: the puck rides about 1.4 UU high on the floor (suspected, 2026-12-09)
+
+- **Measured.** A puck moving on the floor without contact (|vz| < 5 UU/s, z < 75) has a 1-step z error (simulated
+  minus replay) of +1.38 UU at p50 (p10 0.33, p90 1.80; 98% positive; hoops' ball 0.0, 32% positive). A puck at rest in
+  RocketSim is at z = 33.4 against `PUCK_HEIGHT` / 2 = 31.25; the game's lowest moving pucks are at 31.05-31.38.
+  Windows: `replays/modes/snowday/train/` `0ee7c17d` frames 6120-6128, `00524974` frames 2705-2714.
+- **Source.** `src/sim/ball/base.rs:62-80` (the puck hull and its margin) and `:253, 461-464`
+  (`PUCK_GROUND_STICK_FORCE`); not narrowed down.
+- **Workaround.** None. **Status:** suspected.

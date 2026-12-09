@@ -62,6 +62,38 @@ pub struct NetworkBody {
     pub sleeping: Option<NetworkValue<bool>>,
 }
 
+/// What the replay says of the ball besides its rigid body: the team of its last touch (every mode), the
+/// heatseeker's target speed and the dropshot ball's charge. Each is unset from the ball actor's creation (a
+/// kickoff) until the replay first sends it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct NetworkBallMode {
+    /// The frame the ball actor was created: a new ball starts a kickoff.
+    pub created: FrameIndex,
+    /// `Ball_TA:HitTeamNum`: 0 blue, 1 orange. Sent when it changes (a touch by the other team, and a
+    /// heatseeker ball's turn at an end wall) and with each keyframe.
+    pub hit_team: Option<NetworkValue<u8>>,
+    /// `Ball_God_TA:TargetSpeed`: the speed the seeking ball tries to reach, sent with each touch that raises it.
+    pub target_speed: Option<NetworkValue<f32>>,
+    /// `Ball_Breakout_TA:LastTeamTouch`: the dropshot ball's last touching team, 0 blue, 1 orange.
+    pub last_team_touch: Option<NetworkValue<u8>>,
+    /// `Ball_Breakout_TA:DamageIndex`: the dropshot ball's charge, 0 none, 1 charged, 2 super-charged; sent
+    /// when it changes, back to 0 when the ball damages the floor.
+    pub damage_index: Option<NetworkValue<i32>>,
+    /// The `id` of the last `Ball_Breakout_TA:AppliedDamage`: it counts the ball's floor damages, and the
+    /// replay sends the record again with each keyframe.
+    pub applied_damage: Option<NetworkValue<u8>>,
+}
+
+/// A dropshot floor tile's new state, as its `DamageState` update reports it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NetworkTileUpdate {
+    /// The number in the tile actor's name (`BreakOutActor_Platform_TA_33` is 33): the map's tiles are
+    /// numbered 0 to 227 with gaps, 140 of them.
+    pub tile: u16,
+    /// 0 whole, 1 damaged, 2 broken.
+    pub state: u8,
+}
+
 /// Where the replay creates a car: carried only until the car's first rigid-body update. An inference
 /// target, not a body: the first update follows within 0-3 frames and is within 3 UU of it at p90 on train.
 #[derive(Debug, Clone, PartialEq)]
@@ -247,6 +279,7 @@ pub struct NetworkFrame {
     /// The replay's own frame delta, seconds.
     pub delta: f32,
     pub ball: Option<NetworkBody>,
+    pub ball_mode: NetworkBallMode,
     /// Every car actor, ordered by actor id.
     pub cars: Vec<NetworkCar>,
     /// Every player, ordered by actor id.
@@ -259,6 +292,9 @@ pub struct NetworkFrame {
     pub game_state: Option<NetworkValue<GameState>>,
     pub events: Vec<NetworkEvent>,
     pub pad_records: Vec<PadRecord>,
+    /// The dropshot tiles whose state this frame reports (the replay repeats the damaged and broken ones with
+    /// its keyframes).
+    pub tile_updates: Vec<NetworkTileUpdate>,
 }
 
 impl NetworkFrame {

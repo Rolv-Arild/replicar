@@ -44,8 +44,9 @@ impl MaskSchedule {
     }
 }
 
-/// The replay with the withheld frames' ball and car bodies, boost and pad records replaced by the previous
-/// frame's (the same car life's).
+/// The replay with the withheld frames' ball and car bodies, boost, pad records and mode state (the
+/// heatseeker's target speed, the dropshot's charge and tiles) replaced by the previous frame's (the same car
+/// life's).
 #[must_use]
 pub fn mask(network: &NetworkReplay, schedule: MaskSchedule) -> NetworkReplay {
     let mut masked = network.clone();
@@ -56,6 +57,10 @@ pub fn mask(network: &NetworkReplay, schedule: MaskSchedule) -> NetworkReplay {
         let previous = masked.frames[index - 1].clone();
         let frame = &mut masked.frames[index];
         frame.pad_records.clear();
+        // The mode's ball state (a heatseeker's target speed, a dropshot ball's charge) and floor tiles are
+        // what the frame reports of them: withheld like the body.
+        frame.ball_mode = previous.ball_mode.clone();
+        frame.tile_updates.clear();
         if let Some(ball) = previous.ball {
             frame.ball = Some(ball);
         }

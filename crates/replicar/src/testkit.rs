@@ -3,8 +3,8 @@
 use replicar_format::FrameIndex;
 
 use crate::decode::{
-    DecodeDiagnostics, GameState, NetworkBody, NetworkFrame, NetworkReplay, NetworkValue,
-    ReplayHeader, ValueSource,
+    DecodeDiagnostics, GameState, NetworkBallMode, NetworkBody, NetworkFrame, NetworkReplay,
+    NetworkValue, ReplayHeader, ValueSource,
 };
 
 /// A value the replay sent at `frame`.
@@ -23,6 +23,7 @@ pub(crate) fn frame(index: u32, time: f32, delta: f32) -> NetworkFrame {
         time,
         delta,
         ball: None,
+        ball_mode: NetworkBallMode::default(),
         cars: Vec::new(),
         players: Vec::new(),
         team_scores: [None, None],
@@ -31,6 +32,7 @@ pub(crate) fn frame(index: u32, time: f32, delta: f32) -> NetworkFrame {
         game_state: Some(sent(GameState::Active, index)),
         events: Vec::new(),
         pad_records: Vec::new(),
+        tile_updates: Vec::new(),
     }
 }
 

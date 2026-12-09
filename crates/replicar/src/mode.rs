@@ -178,6 +178,173 @@ fn mesh_folder(mode: GameMode) -> &'static str {
     }
 }
 
+/// The dropshot floor tile each tile actor of the replay is: the number in the actor's name
+/// (`BreakOutActor_Platform_TA_33`) and the tile's index in RocketSim's `TileStates` (the blue half's 70, then
+/// the orange half's 70; `team * 70 + index`, the index counting a half's rows from the middle outwards).
+///
+/// The names of the arena's 140 tiles are the same in every replay of the train split (20, one map); the
+/// table is the assignment of names to the tile positions of RocketSim's layout (`dropshot` constants) that
+/// minimises the distance between each name's direct hits (`DamageState` with `direct_hit`, its ball position
+/// being the ball's x and y in metres) and the tile centre. 138 names had direct hits (the nearest tile was the
+/// same for all but 18 names' few outlying hits), the other two take the tiles left over, which their
+/// neighbours' sequence confirms.
+const DROPSHOT_TILE_NAMES: [(u16, u8); 140] = [
+    (1, 5),
+    (4, 71),
+    (5, 84),
+    (6, 95),
+    (9, 11),
+    (10, 75),
+    (11, 74),
+    (12, 73),
+    (13, 72),
+    (14, 4),
+    (16, 3),
+    (17, 2),
+    (18, 77),
+    (20, 7),
+    (21, 8),
+    (22, 9),
+    (23, 10),
+    (25, 23),
+    (27, 78),
+    (28, 79),
+    (29, 35),
+    (31, 80),
+    (32, 82),
+    (33, 89),
+    (34, 90),
+    (35, 91),
+    (36, 92),
+    (41, 85),
+    (42, 0),
+    (43, 86),
+    (44, 87),
+    (45, 88),
+    (46, 100),
+    (47, 101),
+    (48, 102),
+    (50, 103),
+    (51, 104),
+    (53, 99),
+    (54, 98),
+    (55, 97),
+    (56, 96),
+    (58, 129),
+    (59, 130),
+    (60, 131),
+    (61, 132),
+    (65, 106),
+    (66, 125),
+    (67, 126),
+    (68, 127),
+    (69, 128),
+    (70, 136),
+    (71, 137),
+    (72, 138),
+    (73, 139),
+    (76, 135),
+    (77, 134),
+    (78, 133),
+    (90, 70),
+    (91, 83),
+    (92, 12),
+    (93, 24),
+    (94, 81),
+    (95, 93),
+    (96, 105),
+    (97, 1),
+    (98, 14),
+    (99, 25),
+    (100, 94),
+    (101, 13),
+    (102, 111),
+    (103, 112),
+    (104, 113),
+    (105, 114),
+    (106, 115),
+    (107, 107),
+    (108, 108),
+    (109, 109),
+    (110, 110),
+    (111, 120),
+    (112, 121),
+    (113, 122),
+    (114, 123),
+    (115, 124),
+    (116, 119),
+    (117, 118),
+    (118, 117),
+    (119, 116),
+    (138, 41),
+    (139, 42),
+    (140, 43),
+    (141, 44),
+    (142, 45),
+    (143, 37),
+    (144, 38),
+    (145, 39),
+    (146, 40),
+    (147, 50),
+    (148, 51),
+    (149, 52),
+    (150, 53),
+    (151, 54),
+    (152, 49),
+    (153, 48),
+    (154, 47),
+    (155, 46),
+    (169, 6),
+    (173, 69),
+    (178, 63),
+    (180, 19),
+    (181, 20),
+    (182, 21),
+    (183, 22),
+    (188, 15),
+    (189, 16),
+    (190, 17),
+    (191, 18),
+    (192, 30),
+    (193, 31),
+    (195, 32),
+    (196, 33),
+    (197, 34),
+    (199, 29),
+    (202, 28),
+    (203, 27),
+    (204, 26),
+    (206, 59),
+    (207, 60),
+    (208, 61),
+    (209, 62),
+    (213, 36),
+    (214, 55),
+    (215, 56),
+    (216, 57),
+    (217, 58),
+    (218, 66),
+    (219, 67),
+    (220, 68),
+    (221, 65),
+    (222, 64),
+    (227, 76),
+];
+
+/// The RocketSim tile (team index, index in the half) of the dropshot tile actor `name`; `None` for a name the
+/// map does not have.
+#[must_use]
+pub fn dropshot_tile(name: u16) -> Option<(usize, usize)> {
+    let at = DROPSHOT_TILE_NAMES
+        .binary_search_by_key(&name, |&(n, _)| n)
+        .ok()?;
+    let total = usize::from(DROPSHOT_TILE_NAMES[at].1);
+    Some((
+        total / consts::dropshot::NUM_TILES_PER_TEAM,
+        total % consts::dropshot::NUM_TILES_PER_TEAM,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -200,5 +367,24 @@ mod tests {
             assert_eq!(ReplayGameMode::from_name(&mode.name()), Some(mode));
         }
         assert_eq!(ReplayGameMode::from_name("football"), None);
+    }
+
+    /// The 140 tile actors of the dropshot map are 140 different tiles of RocketSim's 2 x 70, and an unknown
+    /// name is none.
+    #[test]
+    fn the_dropshot_tile_names_are_a_bijection() {
+        let tiles: std::collections::BTreeSet<_> = DROPSHOT_TILE_NAMES
+            .iter()
+            .map(|&(name, _)| dropshot_tile(name).unwrap())
+            .collect();
+        assert_eq!(tiles.len(), 140);
+        assert!(tiles.iter().all(|&(team, index)| team < 2 && index < 70));
+        assert!(
+            DROPSHOT_TILE_NAMES
+                .windows(2)
+                .all(|pair| pair[0].0 < pair[1].0)
+        );
+        assert_eq!(dropshot_tile(33), Some((1, 19)));
+        assert_eq!(dropshot_tile(1000), None);
     }
 }

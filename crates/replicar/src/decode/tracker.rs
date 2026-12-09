@@ -22,6 +22,8 @@ enum ActorKind {
     Component(Component),
     GameEvent,
     Pad(String),
+    /// A dropshot floor tile, by the number in its name.
+    Tile(u16),
     Other,
 }
 
@@ -67,6 +69,7 @@ struct TrackedPlayer {
 pub(super) struct FrameReports {
     pub(super) events: Vec<NetworkEvent>,
     pub(super) pad_records: Vec<PadRecord>,
+    pub(super) tile_updates: Vec<NetworkTileUpdate>,
 }
 
 #[derive(Default)]
@@ -77,6 +80,7 @@ pub(super) struct Tracker {
     /// Component actor to the car it belongs to.
     components: HashMap<ActorId, ActorId>,
     ball: Option<(ActorId, NetworkBody)>,
+    ball_mode: NetworkBallMode,
     team_scores: [Option<NetworkValue<i32>>; 2],
     seconds_remaining: Option<NetworkValue<i32>>,
     overtime: Option<NetworkValue<bool>>,
@@ -147,6 +151,11 @@ fn classify(class: &str) -> ActorKind {
         ActorKind::Component(Component::FlipCar)
     } else if class.contains("GameEvent_Soccar") {
         ActorKind::GameEvent
+    } else if let Some(at) = class.find("BreakOutActor_Platform_TA_") {
+        match class[at..].rsplit('_').next().and_then(|n| n.parse().ok()) {
+            Some(tile) => ActorKind::Tile(tile),
+            None => ActorKind::Other,
+        }
     } else if let Some(at) = class.find("VehiclePickup_Boost") {
         ActorKind::Pad(class[at..].to_owned())
     } else {
@@ -256,7 +265,7 @@ impl Tracker {
                 // A recycled actor id must not inherit the old pad's counter.
                 self.pad_reported.remove(&id);
             }
-            ActorKind::Team(_) | ActorKind::GameEvent | ActorKind::Other => {}
+            ActorKind::Team(_) | ActorKind::GameEvent | ActorKind::Tile(_) | ActorKind::Other => {}
         }
     }
 
@@ -290,7 +299,13 @@ impl Tracker {
                     },
                 );
             }
-            ActorKind::Ball => self.ball = Some((id, NetworkBody::default())),
+            ActorKind::Ball => {
+                self.ball = Some((id, NetworkBody::default()));
+                self.ball_mode = NetworkBallMode {
+                    created: frame,
+                    ..NetworkBallMode::default()
+                };
+            }
             ActorKind::Player => {
                 self.players.insert(id, TrackedPlayer::default());
             }
@@ -390,6 +405,7 @@ impl Tracker {
         let FrameReports {
             events,
             pad_records,
+            tile_updates,
         } = reports;
         match property {
             RIGID_BODY => {
@@ -409,6 +425,51 @@ impl Tracker {
                         }
                         _ => self.diagnostics.unknown_actor_updates += 1,
                     }
+                }
+            }
+            BALL_HIT_TEAM => {
+                if let Attribute::Byte(team) = attribute
+                    && self.ball.as_ref().is_some_and(|(ball, _)| *ball == actor)
+                {
+                    self.ball_mode.hit_team = Some(NetworkValue::replay(*team, frame));
+                }
+            }
+            BALL_TARGET_SPEED => {
+                if let Attribute::Float(speed) = attribute
+                    && self.ball.as_ref().is_some_and(|(ball, _)| *ball == actor)
+                {
+                    self.ball_mode.target_speed = Some(NetworkValue::replay(*speed, frame));
+                }
+            }
+            BALL_LAST_TEAM_TOUCH => {
+                if let Attribute::Byte(team) = attribute
+                    && self.ball.as_ref().is_some_and(|(ball, _)| *ball == actor)
+                {
+                    self.ball_mode.last_team_touch = Some(NetworkValue::replay(*team, frame));
+                }
+            }
+            BALL_DAMAGE_INDEX => {
+                if let Attribute::Int(index) = attribute
+                    && self.ball.as_ref().is_some_and(|(ball, _)| *ball == actor)
+                {
+                    self.ball_mode.damage_index = Some(NetworkValue::replay(*index, frame));
+                }
+            }
+            BALL_APPLIED_DAMAGE => {
+                if let Attribute::AppliedDamage(damage) = attribute
+                    && self.ball.as_ref().is_some_and(|(ball, _)| *ball == actor)
+                {
+                    self.ball_mode.applied_damage = Some(NetworkValue::replay(damage.id, frame));
+                }
+            }
+            TILE_DAMAGE_STATE => {
+                if let (Some(ActorKind::Tile(tile)), Attribute::DamageState(damage)) =
+                    (self.actors.get(&actor).map(|a| &a.kind), attribute)
+                {
+                    tile_updates.push(NetworkTileUpdate {
+                        tile: *tile,
+                        state: damage.tile_state,
+                    });
                 }
             }
             THROTTLE => {
@@ -678,6 +739,7 @@ impl Tracker {
         let FrameReports {
             mut events,
             pad_records,
+            tile_updates,
         } = reports;
         for event in &mut events {
             if let NetworkEvent::Demolition {
@@ -788,6 +850,7 @@ impl Tracker {
             time,
             delta,
             ball: self.ball.as_ref().map(|(_, body)| body.clone()),
+            ball_mode: self.ball_mode.clone(),
             cars,
             players,
             team_scores: self.team_scores.clone(),
@@ -796,6 +859,7 @@ impl Tracker {
             game_state: self.game_state.clone(),
             events,
             pad_records,
+            tile_updates,
         }
     }
 }
@@ -1178,6 +1242,7 @@ mod tests {
             let reports = FrameReports {
                 events: vec![demolition(victim)],
                 pad_records: Vec::new(),
+                tile_updates: Vec::new(),
             };
             tracker.snapshot(FrameIndex(frame), time, 0.03, reports)
         };
@@ -1263,5 +1328,100 @@ mod tests {
         ping(&mut tracker, 15, Attribute::Byte(0), 5);
         let later = tracker.snapshot(FrameIndex(6), 0.0, 0.0, FrameReports::default());
         assert_eq!(ping_of(&later, 15), Some((0, FrameIndex(5))));
+    }
+
+    /// The ball's touch team and target speed belong to the current ball actor and start again with a new
+    /// one; a dropshot tile's state is reported once per update, by the number in the tile's name.
+    #[test]
+    fn the_ball_mode_state_and_the_tile_updates_are_decoded() {
+        let mut tracker = Tracker::default();
+        tracker.announce(
+            ActorId(37),
+            "Archetypes.Ball.Ball_God",
+            FrameIndex(0),
+            &no_trajectory(),
+        );
+        tracker.announce(
+            ActorId(60),
+            "ShatterShot_VFX.TheWorld:PersistentLevel.BreakOutActor_Platform_TA_33",
+            FrameIndex(0),
+            &no_trajectory(),
+        );
+        let mut reports = FrameReports::default();
+        let mut observe = |tracker: &mut Tracker,
+                           actor: i32,
+                           property: &str,
+                           attribute: Attribute,
+                           frame: u32| {
+            tracker.observe(
+                ActorId(actor),
+                property,
+                &attribute,
+                &[],
+                FrameIndex(frame),
+                &mut reports,
+            );
+        };
+        observe(&mut tracker, 37, BALL_HIT_TEAM, Attribute::Byte(1), 4);
+        observe(
+            &mut tracker,
+            37,
+            BALL_TARGET_SPEED,
+            Attribute::Float(2985.0),
+            4,
+        );
+        observe(&mut tracker, 99, BALL_HIT_TEAM, Attribute::Byte(0), 4);
+        let frame = tracker.snapshot(FrameIndex(4), 0.0, 0.0, std::mem::take(&mut reports));
+        assert_eq!(frame.ball_mode.created, FrameIndex(0));
+        assert_eq!(
+            frame
+                .ball_mode
+                .hit_team
+                .as_ref()
+                .map(|v| (v.value, v.frame)),
+            Some((1, FrameIndex(4)))
+        );
+        assert_eq!(
+            frame
+                .ball_mode
+                .target_speed
+                .as_ref()
+                .map(|v| (v.value, v.frame)),
+            Some((2985.0, FrameIndex(4)))
+        );
+        tracker.announce(
+            ActorId(38),
+            "Archetypes.Ball.Ball_God",
+            FrameIndex(9),
+            &no_trajectory(),
+        );
+        let next = tracker.snapshot(FrameIndex(9), 0.0, 0.0, FrameReports::default());
+        assert_eq!(next.ball_mode.created, FrameIndex(9));
+        assert!(next.ball_mode.hit_team.is_none() && next.ball_mode.target_speed.is_none());
+        let damage = Attribute::DamageState(boxcars::DamageState {
+            tile_state: 2,
+            damaged: true,
+            offender: boxcars::ActorId(-1),
+            ball_position: Vector3f {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            },
+            direct_hit: true,
+            unknown1: false,
+        });
+        let mut reports = FrameReports::default();
+        tracker.observe(
+            ActorId(60),
+            TILE_DAMAGE_STATE,
+            &damage,
+            &[],
+            FrameIndex(9),
+            &mut reports,
+        );
+        assert_eq!(
+            reports.tile_updates,
+            vec![NetworkTileUpdate { tile: 33, state: 2 }]
+        );
     }
 }
