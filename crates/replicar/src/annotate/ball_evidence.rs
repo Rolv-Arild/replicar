@@ -5,7 +5,7 @@
 
 use glam::{Mat3A, Vec3A};
 use replicar_format::FrameIndex;
-use rocketsim::{Arena, BallState, GameMode};
+use rocketsim::{Arena, BallState, GameMode, TileStates};
 
 use crate::decode::{GameState, NetworkBody, NetworkFrame};
 use crate::update_ticks::{UpdateTicks, Withheld, quaternion};
@@ -54,6 +54,51 @@ fn ball_state(body: &NetworkBody, frame: usize) -> Option<BallState> {
     Some(state)
 }
 
+/// What each frame's ball is in besides its body: the mode's ball state and floor as the replay has reported
+/// them by then (`ModeFollower`), and the ticks since the kickoff (the Hoops and Dropshot ball launches a
+/// fixed time after it). The ball alone is rolled from this state, not from RocketSim's default one.
+struct ModeAt {
+    ball: Vec<BallState>,
+    tiles: Vec<Option<TileStates>>,
+}
+
+impl ModeAt {
+    fn new(frames: &[NetworkFrame], mode: GameMode, timeline: &dyn Fn(usize) -> i64) -> Self {
+        let mut follower = crate::mode::ModeFollower::default();
+        let mut ball = BallState::default();
+        let mut tiles = (mode == GameMode::Dropshot).then_some(TileStates::DEFAULT);
+        let mut run_start = 0;
+        let mut was_active = false;
+        let mut at = Self {
+            ball: Vec::with_capacity(frames.len()),
+            tiles: Vec::new(),
+        };
+        for (f, frame) in frames.iter().enumerate() {
+            let active = frame
+                .game_state
+                .as_ref()
+                .is_some_and(|s| s.value == GameState::Active);
+            if active && !was_active {
+                run_start = f;
+            }
+            was_active = active;
+            let tick = u64::try_from(timeline(f)).unwrap_or(0);
+            follower.follow(mode, frame, &mut ball, tick);
+            if let Some(tiles) = &mut tiles {
+                crate::mode::apply_tile_updates(&frame.tile_updates, tiles);
+            }
+            let mut state = ball;
+            state.tick_count_since_kickoff =
+                u64::try_from(timeline(f) - timeline(run_start)).unwrap_or(0);
+            at.ball.push(state);
+            if tiles.is_some() {
+                at.tiles.push(tiles);
+            }
+        }
+        at
+    }
+}
+
 /// Rolls the ball alone between every two consecutive ball updates (at most three frames apart, all frames in
 /// play, neither withheld) and reports how far the second update is from the rollout. Offline: uses the
 /// second update. RocketSim's meshes (of `mode`) must be loaded.
@@ -69,6 +114,7 @@ pub fn ball_intervals(
     let first_time = f64::from(frames.first().map_or(0.0, |f| f.time));
     let timeline =
         |frame: usize| ((f64::from(frames[frame].time) - first_time) * 120.0).round() as i64;
+    let mode_at = ModeAt::new(frames, mode, &timeline);
     let in_play = |frame: usize| {
         frames[frame]
             .game_state
@@ -111,6 +157,15 @@ pub fn ball_intervals(
         let max_d = window_hi.max(estimate.map_or(0, |r| r.1));
         if !(1..=60).contains(&max_d) {
             continue;
+        }
+        let mut a = a;
+        a.hs_info = mode_at.ball[fa].hs_info;
+        a.ds_info = mode_at.ball[fa].ds_info;
+        if matches!(mode, GameMode::Hoops | GameMode::Dropshot) {
+            a.tick_count_since_kickoff = mode_at.ball[fa].tick_count_since_kickoff;
+        }
+        if let Some(Some(tiles)) = mode_at.tiles.get(fa) {
+            arena.set_tile_states(*tiles);
         }
         arena.set_ball_state(a);
         // (velocity residual, position residual, position) per elapsed tick.

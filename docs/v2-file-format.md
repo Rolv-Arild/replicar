@@ -48,6 +48,14 @@ are dictionary-encoded strings.
 | `ball_angular_velocity_{x,y,z}` | float32, rad/s | |
 | `ball_rotation_{x,y,z,w}` | float32 | unit quaternion with w >= 0 |
 | `ball_ticks_since_kickoff` | uint64, tick | RocketSim's ball counter |
+| `ball_hs_y_target_dir` | int8 | **heatseeker files only.** The net the ball seeks: 1 towards +Y (orange's net), -1 towards -Y (blue's), 0 none yet (RocketSim's `HeatseekerInfo`) |
+| `ball_hs_target_speed` | float32, UU/s | heatseeker files only: the speed the seek holds the ball at |
+| `ball_hs_time_since_hit` | float32, s | heatseeker files only: seconds since the last speed-up |
+| `ball_ds_charge_level` | uint8, 1-3 | **dropshot files only.** The ball's charge: the floor damage covers 1, 7 or 19 tiles (RocketSim's `DropshotInfo`) |
+| `ball_ds_accumulated_hit_force` | float32 | dropshot files only |
+| `ball_ds_y_target_dir` | int8 | dropshot files only: the half of the floor the ball can damage: 1 the +Y half (orange's), -1 the -Y half, 0 none |
+| `ball_ds_last_damage_tick` | uint64, tick, nullable | dropshot files only: the `sim_tick` of the last floor damage; null before the first |
+| `tile_states` | fixed list of 140 uint8 | **dropshot files only.** Every floor tile: 0 whole, 1 damaged, 2 broken (255 throughout in a row that does not know the floor, which no conversion writes). Index = team * 70 + RocketSim's tile index within the team's half: team 0 is blue (its half is y below 0), team 1 orange; the indices of a half count the rows from the middle outwards (`mode::DROPSHOT_TILE_NAMES` maps them to the replay's tile actors) |
 | `car_<i>_status` | name | `absent`, `active`, `spawning`, `demolished` |
 | `car_<i>_status_inferred` | bool | the status is replicar's inference |
 | `car_<i>_air_controls_source` | name | what set the row's pitch, yaw and roll: `none` (not inferred, 0), `steer`, `persisted`, `lookahead`, `schedule`, `press`, `dodge`, `flip_cancel` (glossary, "Controls source") |

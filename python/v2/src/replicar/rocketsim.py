@@ -10,8 +10,9 @@ uses it), to continue a match from any frame or to start an RLGym environment th
 replicar simulates with the Rust port of RocketSim (the `rocketsim` crate); the bindings are the C++ RocketSim. They
 model the same game, but a state stepped in the bindings is not replicar's: one frame ahead, a car is about 0.2 UU
 apart at the median (docs/v2-guide.md, "Continuing in RocketSim"), and the difference grows with time. What the bindings' state has and a replicar row does not is left at its
-default: the ball's heatseeker state, a car's flip-reset flags, the car a bump cooldown is for, and the tick of a car's
-last extra ball-hit impulse.
+default: a car's flip-reset flags, the car a bump cooldown is for, and the tick of a car's
+last extra ball-hit impulse. A heatseeker or dropshot file's mode state (`ball_hs_*`, `ball_ds_*`, `tile_states`) is
+in its columns, but the bindings' states here are not given it.
 """
 
 from __future__ import annotations

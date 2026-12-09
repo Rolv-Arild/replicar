@@ -362,7 +362,12 @@ fn row_group(
     frame_columns(&mut columns, rows);
     for group in &options.groups {
         match group {
-            Group::State => state_columns(&mut columns, rows, players, pads, options.precision),
+            Group::State => state_columns(
+                &mut columns,
+                rows,
+                (players, pads, header.game_mode.as_str()),
+                options.precision,
+            ),
             Group::Game => game_columns(&mut columns, rows, &carried),
             Group::Updates => update_columns(&mut columns, rows, &carried, players),
             Group::Future => future_columns(&mut columns, rows),
@@ -459,6 +464,10 @@ fn leaf_encodings(
     path.push(field.name().clone());
     match field.data_type() {
         DataType::List(item) => {
+            path.push("list".to_owned());
+            leaf_encodings(path, item)
+        }
+        DataType::FixedSizeList(item, _) => {
             path.push("list".to_owned());
             leaf_encodings(path, item)
         }
@@ -593,8 +602,7 @@ fn controls_columns(
 fn state_columns(
     columns: &mut Columns,
     rows: &[&Frame],
-    players: usize,
-    pads: usize,
+    (players, pads, mode): (usize, usize, &str),
     precision: Precision,
 ) {
     body_columns(columns, rows, "ball", precision, |r| {
@@ -606,6 +614,63 @@ fn state_columns(
         Some("tick"),
         rows.iter().map(|r| Some(r.state.ball.ticks_since_kickoff)),
     );
+    // The mode's own ball state and floor: in a file of that mode only (a soccar, hoops or snow day file has
+    // none of these columns).
+    if mode == "heatseeker" {
+        let seek = |r: &Frame| r.state.ball.heatseeker;
+        columns.i8(
+            "ball_hs_y_target_dir",
+            STATE,
+            rows.iter().map(|r| seek(r).map(|s| s.y_target_dir)),
+        );
+        columns.f32(
+            "ball_hs_target_speed",
+            STATE,
+            Some("uu/s"),
+            rows.iter().map(|r| seek(r).map(|s| s.target_speed)),
+        );
+        columns.f32(
+            "ball_hs_time_since_hit",
+            STATE,
+            Some("s"),
+            rows.iter().map(|r| seek(r).map(|s| s.time_since_hit)),
+        );
+    }
+    if mode == "dropshot" {
+        let charge = |r: &Frame| r.state.ball.dropshot;
+        columns.u8(
+            "ball_ds_charge_level",
+            STATE,
+            None,
+            rows.iter().map(|r| charge(r).map(|c| c.charge_level)),
+        );
+        columns.f32(
+            "ball_ds_accumulated_hit_force",
+            STATE,
+            None,
+            rows.iter()
+                .map(|r| charge(r).map(|c| c.accumulated_hit_force)),
+        );
+        columns.i8(
+            "ball_ds_y_target_dir",
+            STATE,
+            rows.iter().map(|r| charge(r).map(|c| c.y_target_dir)),
+        );
+        columns.u64(
+            "ball_ds_last_damage_tick",
+            STATE,
+            Some("tick"),
+            rows.iter()
+                .map(|r| charge(r).and_then(|c| c.last_damage_tick)),
+        );
+        columns.byte_lists(
+            "tile_states",
+            STATE,
+            crate::record::TILE_COUNT,
+            crate::record::TILE_UNKNOWN,
+            rows.iter().map(|r| r.state.tile_states.as_deref()),
+        );
+    }
     for p in 0..players {
         let car = |r: &Frame| -> Option<Car> { r.state.cars.get(p).copied().flatten() };
         let prefix = format!("car_{p}");
@@ -1126,6 +1191,7 @@ mod tests {
                 air_controls_source: vec![None],
                 ground_controls_source: vec![None],
                 pad_cooldowns: vec![0.0],
+                tile_states: None,
             },
             game: Game {
                 period: Period::Regulation,
@@ -1174,6 +1240,84 @@ mod tests {
             .unwrap();
         let batch = builder.build().unwrap().next().unwrap().unwrap();
         (batch, serde_json::from_str(&header).unwrap())
+    }
+
+    /// A heatseeker file has the seek columns, a dropshot file the charge columns and the tiles, any other mode's
+    /// file neither; each reads back as written (a tile row as 140 bytes, 0 whole, 1 damaged, 2 broken).
+    #[test]
+    fn a_mode_file_holds_the_mode_state() {
+        use crate::record::{DropshotBall, HeatseekerBall, TILE_COUNT};
+        let directory =
+            std::env::temp_dir().join(format!("replicar-format-mode-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let mut tiles = vec![0_u8; TILE_COUNT];
+        tiles[3] = 1;
+        tiles[71] = 2;
+        for mode in ["soccar", "hoops", "heatseeker", "dropshot"] {
+            let mut frames = vec![frame(0, Some(0), false), frame(1, Some(0), false)];
+            for f in &mut frames {
+                match mode {
+                    "heatseeker" => {
+                        f.state.ball.heatseeker = Some(HeatseekerBall {
+                            y_target_dir: -1,
+                            target_speed: 3070.0,
+                            time_since_hit: 0.5,
+                        });
+                    }
+                    "dropshot" => {
+                        f.state.ball.dropshot = Some(DropshotBall {
+                            charge_level: 2,
+                            accumulated_hit_force: 2600.0,
+                            y_target_dir: 1,
+                            last_damage_tick: Some(77),
+                        });
+                        f.state.tile_states = Some(tiles.clone());
+                    }
+                    _ => {}
+                }
+            }
+            frames[1].state.ball.dropshot = frames[1].state.ball.dropshot.map(|d| DropshotBall {
+                last_damage_tick: None,
+                ..d
+            });
+            // A row that does not know the floor is a byte of 255 per tile, not a null (pyarrow cannot read one).
+            frames[0].state.tile_states = None;
+            let path = directory.join(format!("{mode}.parquet"));
+            let mut header = header();
+            header.game_mode = mode.to_owned();
+            write(&path, &header, &content(&frames), &WriteOptions::default()).unwrap();
+            let (batch, _) = read(&path);
+            let names: Vec<_> = batch
+                .schema()
+                .fields()
+                .iter()
+                .map(|f| f.name().clone())
+                .collect();
+            let has = |n: &str| names.iter().any(|name| name == n);
+            assert_eq!(has("ball_hs_target_speed"), mode == "heatseeker", "{mode}");
+            assert_eq!(has("ball_ds_charge_level"), mode == "dropshot", "{mode}");
+            assert_eq!(has("tile_states"), mode == "dropshot", "{mode}");
+            let (_, rows) = crate::read_states(&path).unwrap();
+            let state = &rows[1].state;
+            assert_eq!(
+                state.ball.heatseeker, frames[1].state.ball.heatseeker,
+                "{mode}"
+            );
+            assert_eq!(state.ball.dropshot, frames[1].state.ball.dropshot, "{mode}");
+            assert_eq!(state.tile_states, frames[1].state.tile_states, "{mode}");
+            assert_eq!(rows[0].state.tile_states, None, "{mode}");
+            assert_eq!(
+                rows[0].state.ball.dropshot.and_then(|d| d.last_damage_tick),
+                {
+                    frames[0]
+                        .state
+                        .ball
+                        .dropshot
+                        .and_then(|d| d.last_damage_tick)
+                }
+            );
+        }
+        let _ = std::fs::remove_dir_all(&directory);
     }
 
     #[test]

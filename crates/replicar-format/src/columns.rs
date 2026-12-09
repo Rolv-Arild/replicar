@@ -101,6 +101,46 @@ impl Columns {
         self.push(name.into(), group, unit, Arc::new(array));
     }
 
+    pub fn i8(
+        &mut self,
+        name: impl Into<String>,
+        group: &str,
+        values: impl IntoIterator<Item = Option<i8>>,
+    ) {
+        let array = arrow_array::Int8Array::from_iter(values);
+        self.push(name.into(), group, None, Arc::new(array));
+    }
+
+    /// A column of `width` bytes per row (a fixed-size list). A row without them holds `unknown` in every byte,
+    /// not a null: pyarrow cannot read a Parquet fixed-size list with a null row.
+    pub fn byte_lists<'a>(
+        &mut self,
+        name: impl Into<String>,
+        group: &str,
+        width: usize,
+        unknown: u8,
+        values: impl IntoIterator<Item = Option<&'a [u8]>>,
+    ) {
+        let mut bytes = Vec::new();
+        for row in values {
+            match row {
+                Some(row) => {
+                    debug_assert_eq!(row.len(), width);
+                    bytes.extend_from_slice(row);
+                }
+                None => bytes.extend(std::iter::repeat_n(unknown, width)),
+            }
+        }
+        let item = Arc::new(Field::new("item", DataType::UInt8, false));
+        let array = arrow_array::FixedSizeListArray::new(
+            item,
+            i32::try_from(width).expect("a small width"),
+            Arc::new(UInt8Array::from(bytes)),
+            None,
+        );
+        self.push(name.into(), group, None, Arc::new(array));
+    }
+
     pub fn u32(
         &mut self,
         name: impl Into<String>,

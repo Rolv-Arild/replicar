@@ -10,9 +10,12 @@ use glam::{Mat3A, Quat, Vec3A};
 use replicar_format::ReplayGameMode;
 use replicar_format::header::Header;
 use replicar_format::read_states;
+use replicar_format::record::TILE_COUNT;
 use replicar_format::record::{Body, Car, Controls};
+use rocketsim::consts::dropshot::NUM_TILES_PER_TEAM;
 use rocketsim::{
-    ArenaState, BallState, BoostPadConfig, BoostPadState, CarControls, CarInfo, CarState, PhysState,
+    ArenaState, BallState, BoostPadConfig, BoostPadState, CarControls, CarInfo, CarState,
+    DropshotInfo, HeatseekerInfo, PhysState, TileDamageState, TileStates,
 };
 
 use crate::Error;
@@ -99,8 +102,43 @@ pub fn arena_state(header: &Header, row: &replicar_format::StateRow) -> Result<A
     state.tick_count = row.sim_tick;
     let mut ball = BallState::default();
     ball.phys = phys(&row.state.ball.body);
+    // A file does not keep RocketSim's activation state. A ball with no velocity at all is the one the replay put
+    // to sleep (the kickoff's, which the Hoops and Dropshot launch needs asleep): it is restored asleep. A ball
+    // asleep in a goal after a goal keeps its velocity in the replay and restores awake.
+    if ball.phys.vel == Vec3A::ZERO && ball.phys.ang_vel == Vec3A::ZERO {
+        ball.activation_state = rocketsim::ActivationState::Sleeping;
+    }
     ball.tick_count_since_kickoff = row.state.ball.ticks_since_kickoff;
+    // The mode's own state, from a file of that mode (a file without it leaves RocketSim's defaults).
+    if let Some(seek) = row.state.ball.heatseeker {
+        ball.hs_info = HeatseekerInfo {
+            y_target_dir: seek.y_target_dir,
+            cur_target_speed: seek.target_speed,
+            time_since_hit: seek.time_since_hit,
+        };
+    }
+    if let Some(charge) = row.state.ball.dropshot {
+        ball.ds_info = DropshotInfo {
+            charge_level: charge.charge_level,
+            accumulated_hit_force: charge.accumulated_hit_force,
+            y_target_dir: charge.y_target_dir,
+            last_damage_tick: charge.last_damage_tick,
+        };
+    }
     state.ball = ball;
+    if mode == rocketsim::GameMode::Dropshot {
+        let mut tiles = TileStates::DEFAULT;
+        if let Some(rows) = &row.state.tile_states {
+            for (k, &tile) in rows.iter().enumerate().take(TILE_COUNT) {
+                tiles.states[k / NUM_TILES_PER_TEAM][k % NUM_TILES_PER_TEAM] = match tile {
+                    0 => TileDamageState::Full,
+                    1 => TileDamageState::Damaged,
+                    _ => TileDamageState::Broken,
+                };
+            }
+        }
+        state.tile_states = Some(tiles);
+    }
     for (player, car) in header.players.iter().zip(&row.state.cars) {
         let Some(car) = car else {
             continue;

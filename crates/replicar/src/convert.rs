@@ -712,6 +712,14 @@ fn tick_state(record: &TickRecord, frame_state: &State) -> State {
         ball: Ball {
             body: body(&record.ball.phys),
             ticks_since_kickoff: record.ball.tick_count_since_kickoff,
+            heatseeker: frame_state
+                .ball
+                .heatseeker
+                .map(|_| heatseeker_ball(&record.ball)),
+            dropshot: frame_state
+                .ball
+                .dropshot
+                .map(|_| dropshot_ball(&record.ball)),
         },
         car_status: status,
         car_status_inferred: inferred,
@@ -727,7 +735,41 @@ fn tick_state(record: &TickRecord, frame_state: &State) -> State {
         air_controls_source: record.control_sources.iter().map(|s| Some(s.0)).collect(),
         ground_controls_source: record.control_sources.iter().map(|s| Some(s.1)).collect(),
         pad_cooldowns: frame_state.pad_cooldowns.clone(),
+        tile_states: frame_state
+            .tile_states
+            .as_ref()
+            .and(record.tile_states.as_ref().map(tile_states)),
     }
+}
+
+/// The heatseeker ball's seek state as a row holds it.
+fn heatseeker_ball(ball: &rocketsim::BallState) -> replicar_format::record::HeatseekerBall {
+    replicar_format::record::HeatseekerBall {
+        y_target_dir: ball.hs_info.y_target_dir,
+        target_speed: ball.hs_info.cur_target_speed,
+        time_since_hit: ball.hs_info.time_since_hit,
+    }
+}
+
+/// The dropshot ball's charge as a row holds it.
+fn dropshot_ball(ball: &rocketsim::BallState) -> replicar_format::record::DropshotBall {
+    replicar_format::record::DropshotBall {
+        charge_level: ball.ds_info.charge_level,
+        accumulated_hit_force: ball.ds_info.accumulated_hit_force,
+        y_target_dir: ball.ds_info.y_target_dir,
+        last_damage_tick: ball.ds_info.last_damage_tick,
+    }
+}
+
+/// The dropshot floor as a row holds it: the blue half's 70 tiles, then the orange half's, 0 whole, 1 damaged,
+/// 2 broken.
+fn tile_states(tiles: &rocketsim::TileStates) -> Vec<u8> {
+    tiles
+        .states
+        .iter()
+        .flatten()
+        .map(|state| *state as u8)
+        .collect()
 }
 
 /// The update tick of an update `ticks_since` before `replay_tick`.
@@ -846,6 +888,10 @@ fn state(simulated: &SimulatedFrame) -> State {
         ball: Ball {
             body: body(&simulated.state.ball.phys),
             ticks_since_kickoff: simulated.state.ball.tick_count_since_kickoff,
+            heatseeker: (simulated.state.game_mode() == rocketsim::GameMode::Heatseeker)
+                .then(|| heatseeker_ball(&simulated.state.ball)),
+            dropshot: (simulated.state.game_mode() == rocketsim::GameMode::Dropshot)
+                .then(|| dropshot_ball(&simulated.state.ball)),
         },
         car_status: status,
         car_status_inferred: inferred,
@@ -867,6 +913,7 @@ fn state(simulated: &SimulatedFrame) -> State {
             .iter()
             .map(|(_, pad)| pad.cooldown)
             .collect(),
+        tile_states: simulated.state.tile_states.as_ref().map(tile_states),
     }
 }
 

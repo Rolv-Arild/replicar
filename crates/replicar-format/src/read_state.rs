@@ -11,7 +11,10 @@ use arrow_schema::DataType;
 
 use crate::header::Header;
 use crate::read::{ReadError, read};
-use crate::record::{Ball, Body, Car, CarInternals, Controls, State};
+use crate::record::{
+    Ball, Body, Car, CarInternals, Controls, DropshotBall, HeatseekerBall, State, TILE_COUNT,
+    TILE_UNKNOWN,
+};
 use crate::{AirControlSource, CarStatus, FrameIndex, GroundControlSource};
 
 /// One row's state: the frame, the sim tick and the state.
@@ -283,6 +286,10 @@ pub fn read_states(path: &Path) -> Result<(Header, Vec<StateRow>), ReadError> {
         });
         inferred_by_player.push(bools(&batch, &format!("car_{p}_status_inferred"))?);
     }
+    // The mode's own columns exist in a file of that mode (an older file of it reads as RocketSim's defaults).
+    let seek = heatseeker_balls(&batch)?;
+    let charge = dropshot_balls(&batch)?;
+    let tiles = tile_states(&batch)?;
     let pads = (0..header.pads.len())
         .map(|k| floats(&batch, &format!("pad_{k}_cooldown")))
         .collect::<Result<Vec<_>, _>>()?;
@@ -296,6 +303,8 @@ pub fn read_states(path: &Path) -> Result<(Header, Vec<StateRow>), ReadError> {
                 ball: Ball {
                     body: ball,
                     ticks_since_kickoff: since_kickoff.value(r),
+                    heatseeker: seek.as_ref().map(|s| s[r]),
+                    dropshot: charge.as_ref().map(|c| c[r]),
                 },
                 car_status: status_by_player
                     .iter()
@@ -309,10 +318,95 @@ pub fn read_states(path: &Path) -> Result<(Header, Vec<StateRow>), ReadError> {
                 air_controls_source: air_by_player.iter().map(|s| s[r]).collect(),
                 ground_controls_source: ground_by_player.iter().map(|s| s[r]).collect(),
                 pad_cooldowns: pads.iter().map(|p| p[r].unwrap_or(0.0)).collect(),
+                tile_states: tiles.as_ref().and_then(|t| t[r].clone()),
             },
         });
     }
     Ok((header, out))
+}
+
+/// The heatseeker ball's state by row, when the file has its columns (a null reads as RocketSim's default).
+fn heatseeker_balls(batch: &RecordBatch) -> Result<Option<Vec<HeatseekerBall>>, ReadError> {
+    if batch.column_by_name("ball_hs_y_target_dir").is_none() {
+        return Ok(None);
+    }
+    let direction = typed::<arrow_array::Int8Array>(batch, "ball_hs_y_target_dir")?;
+    let speed = floats(batch, "ball_hs_target_speed")?;
+    let since = floats(batch, "ball_hs_time_since_hit")?;
+    let default = HeatseekerBall::default();
+    Ok(Some(
+        (0..batch.num_rows())
+            .map(|r| HeatseekerBall {
+                y_target_dir: if direction.is_valid(r) {
+                    direction.value(r)
+                } else {
+                    default.y_target_dir
+                },
+                target_speed: speed[r].unwrap_or(default.target_speed),
+                time_since_hit: since[r].unwrap_or(default.time_since_hit),
+            })
+            .collect(),
+    ))
+}
+
+/// The dropshot ball's state by row, when the file has its columns.
+fn dropshot_balls(batch: &RecordBatch) -> Result<Option<Vec<DropshotBall>>, ReadError> {
+    if batch.column_by_name("ball_ds_charge_level").is_none() {
+        return Ok(None);
+    }
+    let level = typed::<UInt8Array>(batch, "ball_ds_charge_level")?;
+    let direction = typed::<arrow_array::Int8Array>(batch, "ball_ds_y_target_dir")?;
+    let last = typed::<UInt64Array>(batch, "ball_ds_last_damage_tick")?;
+    let force = floats(batch, "ball_ds_accumulated_hit_force")?;
+    let default = DropshotBall::default();
+    Ok(Some(
+        (0..batch.num_rows())
+            .map(|r| DropshotBall {
+                charge_level: if level.is_valid(r) {
+                    level.value(r)
+                } else {
+                    default.charge_level
+                },
+                accumulated_hit_force: force[r].unwrap_or(default.accumulated_hit_force),
+                y_target_dir: if direction.is_valid(r) {
+                    direction.value(r)
+                } else {
+                    default.y_target_dir
+                },
+                last_damage_tick: last.is_valid(r).then(|| last.value(r)),
+            })
+            .collect(),
+    ))
+}
+
+/// The dropshot floor's tiles by row (`None` for a row without them), when the file has the column.
+#[allow(clippy::type_complexity)]
+fn tile_states(batch: &RecordBatch) -> Result<Option<Vec<Option<Vec<u8>>>>, ReadError> {
+    let Some(column) = batch.column_by_name("tile_states") else {
+        return Ok(None);
+    };
+    let lists = column
+        .as_any()
+        .downcast_ref::<arrow_array::FixedSizeListArray>()
+        .ok_or_else(|| missing("tile_states"))?;
+    let bytes = lists
+        .values()
+        .as_any()
+        .downcast_ref::<UInt8Array>()
+        .ok_or_else(|| missing("tile_states"))?;
+    if lists.value_length() as usize != TILE_COUNT {
+        return Err(missing("tile_states of 140 tiles"));
+    }
+    Ok(Some(
+        (0..batch.num_rows())
+            .map(|r| {
+                let row: Vec<u8> = (0..TILE_COUNT)
+                    .map(|k| bytes.value(r * TILE_COUNT + k))
+                    .collect();
+                row.iter().any(|&b| b != TILE_UNKNOWN).then_some(row)
+            })
+            .collect(),
+    ))
 }
 
 /// The values of a name column.

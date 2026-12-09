@@ -3,9 +3,10 @@
 //! (docs/glossary.md, "Game mode").
 
 use glam::Vec3A;
-use replicar_format::ReplayGameMode;
+use replicar_format::{FrameIndex, ReplayGameMode};
 use rocketsim::{ArenaConfig, BallState, GameMode, MutatorConfig, consts};
 
+use crate::decode::{NetworkFrame, NetworkTileUpdate};
 use crate::{Error, Meshes};
 
 /// RocketSim's mode for a replay's.
@@ -343,6 +344,139 @@ pub fn dropshot_tile(name: u16) -> Option<(usize, usize)> {
         total / consts::dropshot::NUM_TILES_PER_TEAM,
         total % consts::dropshot::NUM_TILES_PER_TEAM,
     ))
+}
+
+/// What a mode's ball state and floor have taken from the replay's updates, frame by frame: the ball actor they
+/// describe, the last team that touched it (heatseeker) and the last floor damage the dropshot ball applied.
+/// The simulation and the ball evidence follow the replay with the same rules.
+#[derive(Debug, Default, Clone)]
+pub struct ModeFollower {
+    created: Option<FrameIndex>,
+    hit_team: Option<u8>,
+    applied_damage: Option<u8>,
+}
+
+impl ModeFollower {
+    /// Sets `ball`'s mode state from what `frame` says of it, for a heatseeker or dropshot arena (`tick` is the
+    /// arena's tick, for a floor damage); other modes have none. Returns whether it changed. A new ball actor (a
+    /// kickoff) starts its state again.
+    ///
+    /// - Heatseeker: a new ball seeks nothing at the initial target speed; a change of the reported team aims
+    ///   the seek at the other net (RocketSim's rule for a car touch: blue seeks +Y); a new target speed
+    ///   replaces the simulated one, and a rise starts the speed-up interval. The replay changes the team with
+    ///   a touch (and with the speed, when it rises) and with the ball's turn at an end wall (82% of the changes
+    ///   that raise no speed are within 700 UU of one), and repeats both with its keyframes, which changes
+    ///   nothing here.
+    /// - Dropshot: the charge is the replay's `DamageIndex` plus one (RocketSim's `charge_level`, 1 to 3), with
+    ///   at least the force that level takes; a floor damage (`AppliedDamage`, a new id) spends it and the ball's
+    ///   target, as RocketSim does; a change of the last touching team aims the ball at the other half.
+    pub fn follow(
+        &mut self,
+        mode: GameMode,
+        frame: &NetworkFrame,
+        ball: &mut BallState,
+        tick: u64,
+    ) -> bool {
+        if !matches!(mode, GameMode::Heatseeker | GameMode::Dropshot) {
+            return false;
+        }
+        let seen = &frame.ball_mode;
+        let new_ball = self.created != Some(seen.created);
+        if new_ball {
+            *self = Self {
+                created: Some(seen.created),
+                ..Self::default()
+            };
+        }
+        let fresh = |at: FrameIndex| at == frame.index;
+        if mode == GameMode::Heatseeker {
+            let before = ball.hs_info;
+            let info = &mut ball.hs_info;
+            if new_ball {
+                *info = rocketsim::HeatseekerInfo::default();
+            }
+            let toward = |team: u8| 1 - 2 * i8::from(team != 0);
+            if let Some(speed) = seen.target_speed.as_ref().filter(|v| fresh(v.frame)) {
+                if speed.value > info.cur_target_speed {
+                    info.time_since_hit = 0.0;
+                }
+                info.cur_target_speed = speed.value;
+                if let Some(team) = &seen.hit_team {
+                    info.y_target_dir = toward(team.value);
+                }
+            }
+            if let Some(team) = seen.hit_team.as_ref().filter(|v| fresh(v.frame))
+                && self.hit_team != Some(team.value)
+            {
+                self.hit_team = Some(team.value);
+                info.y_target_dir = toward(team.value);
+            }
+            let after = ball.hs_info;
+            return after.y_target_dir != before.y_target_dir
+                || after.cur_target_speed != before.cur_target_speed
+                || after.time_since_hit != before.time_since_hit;
+        }
+        let before = ball.ds_info;
+        let info = &mut ball.ds_info;
+        if new_ball {
+            *info = rocketsim::DropshotInfo::default();
+        }
+        if let Some(index) = seen.damage_index.as_ref().filter(|v| fresh(v.frame)) {
+            let level = u8::try_from(index.value.clamp(0, 2) + 1).unwrap_or(1);
+            info.charge_level = level;
+            let force = match level {
+                3 => consts::dropshot::MIN_ABSORBED_FORCE_FOR_SUPERCHARGE,
+                2 => consts::dropshot::MIN_ABSORBED_FORCE_FOR_CHARGE,
+                _ => 0.0,
+            };
+            info.accumulated_hit_force = if level == 1 {
+                0.0
+            } else {
+                info.accumulated_hit_force.max(force)
+            };
+        }
+        if let Some(damage) = seen.applied_damage.as_ref().filter(|v| fresh(v.frame))
+            && self.applied_damage != Some(damage.value)
+        {
+            self.applied_damage = Some(damage.value);
+            info.last_damage_tick = Some(tick);
+            info.accumulated_hit_force = 0.0;
+            info.charge_level = 1;
+            info.y_target_dir = 0;
+        }
+        if let Some(team) = seen.last_team_touch.as_ref().filter(|v| fresh(v.frame))
+            && self.hit_team != Some(team.value)
+        {
+            self.hit_team = Some(team.value);
+            info.y_target_dir = 1 - 2 * i8::from(team.value != 0);
+        }
+        let after = ball.ds_info;
+        after.charge_level != before.charge_level
+            || after.accumulated_hit_force != before.accumulated_hit_force
+            || after.y_target_dir != before.y_target_dir
+            || after.last_damage_tick != before.last_damage_tick
+    }
+}
+
+/// Sets the dropshot tiles the frame's updates report (`state` 0 whole, 1 damaged, 2 broken); returns whether any
+/// differs from `tiles`.
+pub fn apply_tile_updates(
+    updates: &[NetworkTileUpdate],
+    tiles: &mut rocketsim::TileStates,
+) -> bool {
+    let mut changed = false;
+    for update in updates {
+        if let Some((team, index)) = dropshot_tile(update.tile) {
+            let state = match update.state {
+                0 => rocketsim::TileDamageState::Full,
+                1 => rocketsim::TileDamageState::Damaged,
+                _ => rocketsim::TileDamageState::Broken,
+            };
+            changed |= tiles.states[team][index] != state;
+            tiles.states[team][index] = state;
+        }
+    }
+    changed
 }
 
 #[cfg(test)]

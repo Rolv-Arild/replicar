@@ -17,12 +17,68 @@ pub struct Body {
     pub rotation: [f32; 4],
 }
 
-/// The ball.
+/// The heatseeker ball's seek state (RocketSim's `HeatseekerInfo`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HeatseekerBall {
+    /// The net the ball seeks: 1 towards +Y (orange's), -1 towards -Y, 0 none (before the first touch).
+    pub y_target_dir: i8,
+    /// UU/s.
+    pub target_speed: f32,
+    /// Seconds since the last touch that could raise the target speed.
+    pub time_since_hit: f32,
+}
+
+impl Default for HeatseekerBall {
+    /// RocketSim's: no net, the initial target speed.
+    fn default() -> Self {
+        Self {
+            y_target_dir: 0,
+            target_speed: 2900.0,
+            time_since_hit: 0.0,
+        }
+    }
+}
+
+/// The dropshot ball's charge (RocketSim's `DropshotInfo`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DropshotBall {
+    /// 1 to 3: the floor damage covers 1, 7 or 19 tiles.
+    pub charge_level: u8,
+    pub accumulated_hit_force: f32,
+    /// The half of the floor the ball can damage: 1 the +Y half (orange's), -1 the -Y half, 0 none.
+    pub y_target_dir: i8,
+    /// The sim tick of the last floor damage.
+    pub last_damage_tick: Option<u64>,
+}
+
+impl Default for DropshotBall {
+    fn default() -> Self {
+        Self {
+            charge_level: 1,
+            accumulated_hit_force: 0.0,
+            y_target_dir: 0,
+            last_damage_tick: None,
+        }
+    }
+}
+
+/// The dropshot floor's tiles: team 0 (blue's half, y below 0) has indices 0 to 69, team 1 (orange's half) 70 to
+/// 139; within a half RocketSim's tile index, which counts the rows from the middle outwards.
+pub const TILE_COUNT: usize = 140;
+
+/// A tile's byte in a row that does not know the floor (never in a dropshot conversion).
+pub const TILE_UNKNOWN: u8 = 255;
+
+/// The ball. The mode's own state is present in a file of that mode only.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Ball {
     pub body: Body,
     /// RocketSim's ticks since the kickoff.
     pub ticks_since_kickoff: u64,
+    /// Heatseeker files.
+    pub heatseeker: Option<HeatseekerBall>,
+    /// Dropshot files.
+    pub dropshot: Option<DropshotBall>,
 }
 
 /// A car's controls, in RocketSim's ranges.
@@ -102,6 +158,9 @@ pub struct State {
     pub ground_controls_source: Vec<Option<GroundControlSource>>,
     /// Per boost pad of the header's pad layout: seconds until it is available again (0: available).
     pub pad_cooldowns: Vec<f32>,
+    /// Dropshot files: every floor tile's state, 0 whole, 1 damaged, 2 broken (`TILE_COUNT` of them), or
+    /// `TILE_UNKNOWN` throughout in a file's row that does not know the floor (read back as `None`).
+    pub tile_states: Option<Vec<u8>>,
 }
 
 /// Something the replay reports (docs/glossary.md, "Event").

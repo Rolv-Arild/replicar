@@ -36,6 +36,18 @@ _PAD = re.compile(r"^pad_(\d+)_(.+)$")
 _COMPONENTS = ("x", "y", "z", "w")
 
 
+def _fixed_lists(column: pa.ChunkedArray, field: pa.Field) -> np.ndarray:
+    """A fixed-size list column (the dropshot `tile_states`: 140 bytes per row) as a (rows, width) integer array
+    (a null row, which pyarrow cannot read from a Parquet file anyway, all -1)."""
+    array = column.combine_chunks()
+    width = field.type.list_size
+    values = array.values.cast(pa.int64()).to_numpy(zero_copy_only=False).reshape(len(array), width)
+    if array.null_count:
+        values = values.copy()
+        values[np.asarray(array.is_null())] = -1
+    return values
+
+
 def _values(column: pa.ChunkedArray, field: pa.Field) -> np.ndarray:
     """A column as NumPy: float32 with NaN, integers with -1, booleans (int8 with -1 when any is null),
     names as strings ('' for null); integers with a `scale` decoded to float32."""
@@ -84,12 +96,17 @@ class ReplicarFile:
     def arrays(self) -> dict[str, np.ndarray]:
         """Every plain column as a NumPy array, with the components of a vector stacked last (`ball_position`:
         (rows, 3)), per-player columns stacked by player index (`car_position`: (rows, players, 3)) and
-        per-pad columns by pad index (`pad_cooldown`: (rows, pads)). Record lists are left to `records`."""
+        per-pad columns by pad index (`pad_cooldown`: (rows, pads)); a dropshot file's `tile_states` is (rows, 140)
+        (0 whole, 1 damaged, 2 broken; blue's 70 tiles first; 255 for a tile a row does not know). Record lists are left to
+        `records`."""
         if self._arrays is not None:
             return self._arrays
         columns: dict[str, np.ndarray] = {}
         for name, column in zip(self.table.column_names, self.table.columns):
             field = self.table.schema.field(name)
+            if pa.types.is_fixed_size_list(field.type):
+                columns[name] = _fixed_lists(column, field)
+                continue
             if pa.types.is_list(field.type) or pa.types.is_struct(field.type):
                 continue
             columns[name] = _values(column, field)

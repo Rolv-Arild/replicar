@@ -124,6 +124,12 @@ is 0, and `overtime_seconds` counts up.
 `TAGame.GameEvent_TA:GameMode`, is not used: no replay measured sends it.) Only soccar is measured: the
 other modes convert only with `experimental_modes` (hidden CLI flag `--experimental-modes`). Heatseeker and snowday use soccar's collision
 meshes in RocketSim; hoops and dropshot have their own (`<meshes>/hoops/`, `<meshes>/dropshot/`).
+A heatseeker or dropshot file carries that mode's state beside the ball's body and only then (the columns of a
+soccar, hoops or snow day file are unchanged): the **seek** (`ball_hs_*`: the net the ball heads for, its target speed,
+the time since its last speed-up) and the dropshot **charge** (`ball_ds_*`) with the floor's **tiles**
+(`tile_states`: 140 states, blue's 70 first). They are replicar's simulated state, set from the replay's reports
+of them (the `Ball_God_TA` and `Ball_Breakout_TA` attributes and the tile actors' damage states) and stepped by RocketSim between
+reports; `restore` rebuilds RocketSim's `hs_info`, `ds_info` and tile states from them.
 
 **Match.** The game the replay recorded. A *replay* is the file.
 

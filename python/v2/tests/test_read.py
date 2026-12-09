@@ -127,3 +127,31 @@ def test_players_table_and_long_views(tmp_path):
     long = f.long("car").to_pylist()
     assert [(r["frame"], r["player"], r["car_boost"]) for r in long] == [(3, 0, 10.0), (3, 1, 30.0), (4, 0, 20.0),
                                                                          (4, 1, None)]
+
+
+def test_a_mode_files_ball_state_and_floor_are_columns(tmp_path):
+    """A heatseeker file's seek and a dropshot file's charge are plain columns (-1 for a null integer); its
+    `tile_states` is a fixed list of 140 bytes per row: (rows, 140), 255 for a tile a row does not know."""
+    path = tmp_path / "x.parquet"
+    tiles = [0] * 280
+    tiles[3] = 1
+    tiles[71] = 2
+    tiles[140:] = [255] * 140
+    row_tiles = pa.FixedSizeListArray.from_arrays(pa.array(tiles, pa.uint8()), 140)
+    columns = {
+        "frame": plain([3, 4], pa.uint32()),
+        "ball_hs_y_target_dir": plain([-1, 1], pa.int8()),
+        "ball_hs_target_speed": plain([2900.0, 3070.0], pa.float32()),
+        "ball_ds_charge_level": plain([1, 3], pa.uint8()),
+        "ball_ds_last_damage_tick": plain([None, 77], pa.uint64()),
+        "tile_states": (row_tiles, None),
+    }
+    write(path, columns)
+    a = replicar.read(path).arrays()
+    np.testing.assert_array_equal(a["ball_hs_y_target_dir"], [-1, 1])
+    np.testing.assert_array_equal(a["ball_hs_target_speed"], np.float32([2900.0, 3070.0]))
+    np.testing.assert_array_equal(a["ball_ds_charge_level"], [1, 3])
+    np.testing.assert_array_equal(a["ball_ds_last_damage_tick"], [-1, 77])
+    assert a["tile_states"].shape == (2, 140)
+    assert a["tile_states"][0, 3] == 1 and a["tile_states"][0, 71] == 2 and a["tile_states"][0].sum() == 3
+    assert (a["tile_states"][1] == 255).all()
