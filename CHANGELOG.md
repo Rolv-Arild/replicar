@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.6.0 (2026-12-09)
 
 Game modes: hoops, heatseeker, snow day and dropshot convert beside soccar, with no option. Soccar output is unchanged (files equal, evaluator reports byte-identical); every file's header gains `game_mode`.
 
