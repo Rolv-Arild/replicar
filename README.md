@@ -19,9 +19,12 @@ holds, analog sticks, steer in the air; held-out car velocity p90 about 11% lowe
 
 ## Quick start
 
-Requirements: Rust 1.97 or newer on Linux, Windows or macOS (Linux and Windows are tested), and RocketSim's soccar
-collision meshes (`collision_meshes/soccar/*.cmf`, which come from the game). Pass the folder with `--meshes DIR`,
-set `REPLICAR_MESHES`, or run where `collision_meshes/` is.
+Requirements: Rust 1.97 or newer on Linux, Windows or macOS (Linux and Windows are tested), and RocketSim's
+collision meshes, which come from the game. Pass the folder with `--meshes DIR`, set `REPLICAR_MESHES`, or run where
+`collision_meshes/` is. Soccar, heatseeker and snow day need only `collision_meshes/soccar/*.cmf` (RocketSim gives
+the other two soccar's meshes); hoops and dropshot need their own folders next to it,
+`collision_meshes/hoops/*.cmf` and `collision_meshes/dropshot/*.cmf`. A replay of a mode whose folder is missing is
+an error that names the folder to add; a directory with only `soccar/` converts every soccar replay as usual.
 
 ```sh
 cargo build --release -p replicar-cli
@@ -88,6 +91,26 @@ final score, the rows, the platform and the conversion's settings. Every column 
 [docs/v2-file-format.md](docs/v2-file-format.md); the words are defined in [docs/glossary.md](docs/glossary.md);
 [docs/v2-guide.md](docs/v2-guide.md) explains how it works and how to use it from Python and Rust.
 
+## Game modes
+
+Soccar, hoops, heatseeker, snow day and dropshot convert with no option. A replay's mode is read from the ball and
+game event it announces in its first frame and recorded in the header's `game_mode` (a file without the field is
+soccar); it is simulated in RocketSim's arena of that mode, with that mode's ball size, speed limits, bounds and maps.
+Heatseeker files add the seek of the ball (`ball_hs_y_target_dir`, `ball_hs_target_speed`, `ball_hs_time_since_hit`)
+and dropshot files its charge (`ball_ds_*`) and the floor (`tile_states`, 140 tiles, blue's 70 first); the other
+modes' files have the soccar columns. `replicar::restore` rebuilds RocketSim's state of any of them from a file.
+
+Measured on the held-out replays (20 per mode, RESULTS.md, "Game modes"), the modes match soccar's errors with these
+limits:
+
+- Snow day's puck is inexact near the floor: the 1-step ball position error is p90 1.7 UU (soccar 0.01) and the
+  ball velocity p90 29 UU/s (soccar 0.01); held-out prediction is within 10% of soccar's.
+- Dropshot's cars on the floor sit about 0.4 to 0.5 UU low (RocketSim's floor, ROCKETSIM_NOTES.md, 17): the 1-step
+  car position error is p50 0.41 UU (soccar 0.03), with p90 and held-out prediction equal to soccar's.
+- Heatseeker's held-out ball prediction is about twice soccar's (a ball at about 3000 UU/s moves 25 UU in a tick of
+  timing: 4 frames ahead, p50 30 UU against 14 and p90 79 against 39); its conversion rows (1-step ball position p50
+  0.01, p90 0.17 UU) and cars are as exact as soccar's.
+
 ## Using it from Rust
 
 ```rust
@@ -109,7 +132,7 @@ group.
   says which fit set them.
 - The fits use later packets: this is an offline reconstruction, not a causal predictor. A tick row between two
   frames is simulated toward the next frame's packets.
-- Only standard soccar is supported.
+- Standard rules only: the five game modes above, with their limits; mutators and other playlists are not measured.
 - Ground truth for timing, inputs and events comes from two LAN games recorded with RLBot; online replays with real
   latency are checked only indirectly.
 - Some state is inferred and labelled (`car_status_inferred`): wrecks held out of play, spawn poses before a car's

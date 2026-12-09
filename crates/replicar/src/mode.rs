@@ -140,21 +140,14 @@ pub fn parked_ball(mode: GameMode, car_pos: Vec3A) -> BallState {
     parked
 }
 
-/// Whether a replay of `mode` can be simulated: soccar always (its meshes are required to load); another mode only
-/// with `experimental_modes`, and only when its collision meshes are loaded. The conversion's first step, so that a
-/// refused replay fails before the update ticks and fits spend time on it.
-pub fn check(
-    mode: ReplayGameMode,
-    meshes: &Meshes,
-    experimental_modes: bool,
-) -> Result<GameMode, Error> {
-    if mode != ReplayGameMode::Soccar && !experimental_modes {
-        return Err(Error::UnsupportedMode(mode.name()));
-    }
+/// The RocketSim mode a replay of `mode` is simulated in, when its collision meshes are loaded (soccar's are
+/// required to load; hoops and dropshot need their own folders). The conversion's first step, so that a replay
+/// of a mode without meshes fails before the update ticks and fits spend time on it.
+pub fn check(mode: ReplayGameMode, meshes: &Meshes) -> Result<GameMode, Error> {
     let arena = arena_mode(mode);
     if !meshes.can_run(arena) {
         return Err(Error::Meshes(format!(
-            "the replay is {}, whose collision meshes are not loaded from {} (it can run: {}); put RocketSim's {} meshes under <directory>/{}/",
+            "the replay is {}, whose collision meshes are not loaded from {} (it can run: {}); add RocketSim's {} meshes (*.cmf) in a folder named {}/ there: {}",
             mode.name(),
             meshes.directory().display(),
             meshes
@@ -165,6 +158,7 @@ pub fn check(
                 .join(", "),
             arena.name(),
             mesh_folder(arena),
+            meshes.directory().join(mesh_folder(arena)).display(),
         )));
     }
     Ok(arena)

@@ -359,9 +359,6 @@ pub fn convert_network(
         withheld: withheld_frames.clone(),
         // It reads the update the interval ends at, as the air lookahead does: held out with it.
         air_boost_timing: options.infer_air_controls_from_lookahead,
-        // The evaluator measures the mode of the replays it is given: a soccar folder is unaffected, and another
-        // mode (not measured) is simulated, with the meshes it needs checked by `simulate`.
-        experimental_modes: true,
     };
     let meshes = replicar::Meshes::load(&options.collision_meshes)?;
     let inferred = options.infer_packet_lag && !options.zero_packet_lag;

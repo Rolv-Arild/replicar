@@ -250,7 +250,7 @@ From `9910c58` to 0.2.7 (= `v3-rust` `dc5d60e`; RESULTS.md, "RocketSim `9910c58`
   z error (simulated minus replay, 156k updates of 20 train replays) has median -0.46 UU (p10 -0.57, p90 0.00); in
   hoops, snow day and heatseeker it is 0.002. It is why dropshot's 1-step car position p50 is 0.41 UU (soccar 0.03).
 - **Reproduction.** `replays/modes/dropshot/train/3v3/009f641c...`, car 0, frames 124-135
-  (`replicar convert --experimental-modes --with resimulation,network,diagnostics`).
+  (`replicar convert --with resimulation,network,diagnostics`).
 - **Source.** `src/sim/consts.rs:103-120` (`get_aabb`: dropshot's floor at z = 1.5) and `src/sim/arena/base.rs:558-565`
   (the floor plane at `aabb.min.z`) and `:609-617` (the tiles shifted down by their margin). The car's rest height
   above a floor is about 17 (18.5 here); the game's 19.15 suggests a floor at about 2.15.

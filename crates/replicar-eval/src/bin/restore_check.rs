@@ -4,8 +4,8 @@
 //! controls, internals and pads equal, rotations within 1e-6 per matrix element, wheels as touching or not.
 //! quantized: the bodies within their quanta (rotation within 1e-4 per element), the rest equal.
 //!
-//! usage: `restore_check <replay or folder>... [--experimental-modes] [--final-assessment]`
-//! (a mode other than soccar needs `--experimental-modes`; its ball state and floor are compared too).
+//! usage: `restore_check <replay or folder>... [--final-assessment]`
+//! (a heatseeker or dropshot replay's ball state and floor are compared too).
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -150,8 +150,6 @@ fn main() -> ExitCode {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let final_assessment = args.iter().any(|a| a == "--final-assessment");
     args.retain(|a| a != "--final-assessment");
-    let experimental_modes = args.iter().any(|a| a == "--experimental-modes");
-    args.retain(|a| a != "--experimental-modes");
     let roots: Vec<PathBuf> = args.iter().map(PathBuf::from).collect();
     let (replays, meshes) = match (
         collect_replays(&roots, final_assessment),
@@ -168,10 +166,8 @@ fn main() -> ExitCode {
         }
     };
     // A row per frame: the callback gives each frame's state, and a file's tick rows carry their frame's index.
-    let mut config = replicar::Config::default();
-    config.simulation.experimental_modes = experimental_modes;
-    let converter =
-        replicar::Converter::new(&meshes, config).with_rows(replicar_format::RowRate::Frames);
+    let converter = replicar::Converter::new(&meshes, replicar::Config::default())
+        .with_rows(replicar_format::RowRate::Frames);
     let directory = std::env::temp_dir().join(format!("replicar-restore-{}", std::process::id()));
     if let Err(error) = std::fs::create_dir_all(&directory) {
         eprintln!("error: {error}");

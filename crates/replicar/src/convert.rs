@@ -187,11 +187,7 @@ impl<'m> Converter<'m> {
         let network = Arc::new(network);
         let config = &self.config;
         // Refuse a mode that cannot be simulated before the update ticks and the fits spend time on it.
-        crate::mode::check(
-            network.header.game_mode,
-            self.meshes,
-            config.simulation.experimental_modes,
-        )?;
+        crate::mode::check(network.header.game_mode, self.meshes)?;
         let withheld = Withheld(config.simulation.withheld.as_deref());
         let mut alignment = None;
         let mut ticks = config.update_ticks.then(|| {

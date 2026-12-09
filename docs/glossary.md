@@ -121,9 +121,10 @@ is 0, and `overtime_seconds` counts up.
 (`Ball_BasketBall` and `GameEvent_Basketball` hoops, `Ball_Breakout` and `GameEvent_Breakout` dropshot,
 `Ball_God` and `GameInfo_GodBall` heatseeker, `Ball_Puck` and `GameEvent_Hockey` snow day; soccar's are
 `Ball_Default` and `GameEvent_Soccar`), which every replay announces in frame 0. (The game event's replicated game mode,
-`TAGame.GameEvent_TA:GameMode`, is not used: no replay measured sends it.) Only soccar is measured: the
-other modes convert only with `experimental_modes` (hidden CLI flag `--experimental-modes`). Heatseeker and snowday use soccar's collision
-meshes in RocketSim; hoops and dropshot have their own (`<meshes>/hoops/`, `<meshes>/dropshot/`).
+`TAGame.GameEvent_TA:GameMode`, is not used: no replay measured sends it.) All five modes convert with no
+option; each is measured on its own train and validation replays (README, "Game modes"). Heatseeker and snowday use soccar's collision
+meshes in RocketSim; hoops and dropshot have their own (`<meshes>/hoops/`, `<meshes>/dropshot/`), and a replay of a mode
+whose meshes are missing is an error that names the folder.
 A heatseeker or dropshot file carries that mode's state beside the ball's body and only then (the columns of a
 soccar, hoops or snow day file are unchanged): the **seek** (`ball_hs_*`: the net the ball heads for, its target speed,
 the time since its last speed-up) and the dropshot **charge** (`ball_ds_*`) with the floor's **tiles**
