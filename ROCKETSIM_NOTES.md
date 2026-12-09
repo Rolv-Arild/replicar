@@ -284,4 +284,7 @@ From `9910c58` to 0.2.7 (= `v3-rust` `dc5d60e`; RESULTS.md, "RocketSim `9910c58`
   Windows: `replays/modes/snowday/train/` `0ee7c17d` frames 6120-6128, `00524974` frames 2705-2714.
 - **Source.** `src/sim/ball/base.rs:62-80` (the puck hull and its margin) and `:253, 461-464`
   (`PUCK_GROUND_STICK_FORCE`); not narrowed down.
+- **Effect on a 1v1 (2026-12-09).** Every floor sample carries the 1.4 UU, so a match where the puck lies on the floor
+  longer has a larger median: a private 1v1 (`85ec42bf`, 37% of puck samples below z = 75) has a 1-step puck p50 of
+  0.47 UU, 3v3 replays (10-26%) 0.01. The replay sends no mutator that would change the puck (RESULTS 'Game modes').
 - **Workaround.** None. **Status:** suspected.
